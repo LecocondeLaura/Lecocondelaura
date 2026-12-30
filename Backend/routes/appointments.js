@@ -14,13 +14,18 @@ import {
   sendFollowUpEmail,
   sendRescheduleEmail,
 } from "../services/emailService.js";
-import { getAppointmentAmount, getCatalogPrice } from "../services/pricing.js";
+import {
+  getAppointmentAmount,
+  getCatalogPrice,
+  quoteService,
+} from "../services/pricing.js";
 import {
   generateGiftCardPDF,
   generateGiftCardPDFFromImage,
   getCustomGiftCardImage,
 } from "../services/giftCardService.js";
 import Closure from "../models/Closure.js";
+import OpenDay from "../models/OpenDay.js";
 import { ALL_SLOT_TIMES } from "../services/slotTimes.js";
 
 const router = express.Router();
@@ -44,6 +49,68 @@ const getUtcDayRange = (dateInput) => {
   return { start, end };
 };
 
+const normalizeGiftCardCode = (value) =>
+  String(value || "")
+    .trim()
+    .toUpperCase();
+
+const escapeRegex = (value) =>
+  String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const giftCardCodeQuery = (code) => ({
+  carteCadeaux: true,
+  codeCarteCadeau: new RegExp(`^${escapeRegex(normalizeGiftCardCode(code))}$`, "i"),
+});
+
+async function findGiftCardByCode(code, excludeId = null) {
+  const normalized = normalizeGiftCardCode(code);
+  if (!normalized) return null;
+  const query = giftCardCodeQuery(normalized);
+  if (excludeId) query._id = { $ne: excludeId };
+  return Appointment.findOne(query);
+}
+
+async function appointmentUsesGiftCardCode(code, excludeId = null) {
+  const normalized = normalizeGiftCardCode(code);
+  if (!normalized) return false;
+  const query = {
+    carteCadeaux: { $ne: true },
+    moyenPaiement: "carte_cadeaux",
+    codeCarteCadeau: new RegExp(`^${escapeRegex(normalized)}$`, "i"),
+  };
+  if (excludeId) query._id = { $ne: excludeId };
+  return Boolean(await Appointment.exists(query));
+}
+
+async function releaseGiftCardIfUnused(code, excludeAppointmentId = null) {
+  const giftCard = await findGiftCardByCode(code);
+  if (!giftCard || !giftCard.carteCadeauUtilisee) return;
+  const stillUsed = await appointmentUsesGiftCardCode(
+    code,
+    excludeAppointmentId,
+  );
+  if (!stillUsed) {
+    giftCard.carteCadeauUtilisee = false;
+    await giftCard.save();
+  }
+}
+
+async function reconcileUsedGiftCards() {
+  const payments = await Appointment.find({
+    carteCadeaux: { $ne: true },
+    moyenPaiement: "carte_cadeaux",
+    codeCarteCadeau: { $exists: true, $nin: [null, ""] },
+  }).select("codeCarteCadeau");
+
+  for (const payment of payments) {
+    const giftCard = await findGiftCardByCode(payment.codeCarteCadeau);
+    if (giftCard && !giftCard.carteCadeauUtilisee) {
+      giftCard.carteCadeauUtilisee = true;
+      await giftCard.save();
+    }
+  }
+}
+
 const normalizeDateForStorage = (dateInput) => {
   if (isDateOnlyString(dateInput)) {
     return new Date(`${dateInput}T12:00:00.000Z`);
@@ -64,6 +131,7 @@ const normalizeDateForStorage = (dateInput) => {
 // GET - Récupérer tous les rendez-vous (protégé)
 router.get("/", authenticateToken, async (req, res) => {
   try {
+    await reconcileUsedGiftCards();
     const appointments = await Appointment.find()
       .sort({ date: 1, heure: 1 })
       .select("-__v");
@@ -255,8 +323,34 @@ router.get("/available/:date", async (req, res) => {
     const excludeId = req.query.excludeId || null;
     const allTimes = ALL_SLOT_TIMES;
 
+    const isPublic = req.query.public === "1";
     const blockInfo = await Closure.getBlockInfoForDate(date);
-    const closureBlocked = blockInfo.blocked;
+    const closureBlocked = new Set(blockInfo.blocked);
+
+    if (isPublic) {
+      const today = new Date();
+      const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+      const openSlots = await OpenDay.getPublicCandidateSlots(date, todayStr);
+      if (!openSlots || openSlots.length === 0) {
+        return res.json({
+          success: true,
+          data: {
+            date,
+            availableTimes: [],
+            reservedTimes: [],
+            reservedAppointments: [],
+            isClosed: true,
+            isNotOpened: true,
+            isHeadSpaMobile: false,
+            closureBlockedTimes: [...allTimes],
+          },
+        });
+      }
+      allTimes.forEach((t) => {
+        if (!openSlots.includes(t)) closureBlocked.add(t);
+      });
+    }
+
     const closureBlockedTimes = [...closureBlocked];
     const timesAfterClosures = allTimes.filter((t) => !closureBlocked.has(t));
 
@@ -269,6 +363,7 @@ router.get("/available/:date", async (req, res) => {
           reservedTimes: [],
           reservedAppointments: [],
           isClosed: true,
+          isNotOpened: isPublic,
           isHeadSpaMobile: blockInfo.isHeadSpaMobileDay === true,
           closureBlockedTimes,
         },
@@ -305,6 +400,7 @@ router.get("/available/:date", async (req, res) => {
         reservedTimes: reservedTimes,
         reservedAppointments: reservedAppointments,
         isClosed: false,
+        isNotOpened: false,
         isHeadSpaMobile: false,
         closureBlockedTimes,
       },
@@ -357,6 +453,20 @@ router.post("/", async (req, res) => {
     }
 
     if (!carteCadeaux && date) {
+      const isStaffBooking = Boolean(getUserFromOptionalToken(req));
+      if (!isStaffBooking) {
+        const today = new Date();
+        const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+        const openSlots = await OpenDay.getPublicCandidateSlots(date, todayStr);
+        if (!openSlots || !openSlots.includes(heure)) {
+          return res.status(400).json({
+            success: false,
+            message:
+              "Ce créneau n'est pas ouvert à la réservation. Veuillez choisir une autre date.",
+          });
+        }
+      }
+
       const slotBlocked = await Closure.getBlockedSlotTimesForDate(date);
       if (slotBlocked.has(heure)) {
         return res.status(400).json({
@@ -378,8 +488,17 @@ router.post("/", async (req, res) => {
 
     // Créer le rendez-vous/carte cadeaux
     const catalog = getCatalogPrice(service);
-    let montant = catalog;
-    let remisePourcent = null;
+    const quote = await quoteService(service, { giftCard: carteCadeaux });
+    let montant = quote.price ?? catalog;
+    let promotionId = quote.promotionId || null;
+    let remisePourcent =
+      quote.discountType === "percent" &&
+      quote.price != null &&
+      quote.catalog != null &&
+      quote.price < quote.catalog
+        ? quote.discountValue
+        : null;
+
     if (carteCadeaux && getUserFromOptionalToken(req)) {
       const pct = Number(remisePourcentRaw);
       if (Number.isFinite(pct) && pct > 0 && pct <= 100) {
@@ -388,6 +507,7 @@ router.post("/", async (req, res) => {
           catalog != null
             ? Math.max(0, Math.round(catalog * (1 - remisePourcent / 100)))
             : null;
+        promotionId = null;
       }
     }
 
@@ -402,7 +522,7 @@ router.post("/", async (req, res) => {
       carteCadeaux,
       montant,
       montantCatalogue: catalog,
-      promotionId: null,
+      promotionId,
       remisePourcent,
     };
 
@@ -474,7 +594,7 @@ router.post("/", async (req, res) => {
 });
 
 // GET - Récupérer un rendez-vous par ID
-router.get("/:id", async (req, res) => {
+router.get("/:id([0-9a-fA-F]{24})", async (req, res) => {
   try {
     const appointment = await Appointment.findById(req.params.id).select(
       "-__v"
@@ -496,14 +616,51 @@ router.get("/:id", async (req, res) => {
 });
 
 // PATCH - Mettre à jour le statut d'un rendez-vous
-router.patch("/:id/status", async (req, res) => {
+router.patch("/:id/status", authenticateToken, async (req, res) => {
   try {
     const { status } = req.body;
-    if (!["pending", "confirmed", "cancelled", "completed"].includes(status)) {
+    if (
+      !["pending", "confirmed", "cancelled", "completed", "no_show"].includes(
+        status,
+      )
+    ) {
       return res.status(400).json({
         success: false,
         message: "Statut invalide",
       });
+    }
+
+    const existing = await Appointment.findById(req.params.id).select("-__v");
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Rendez-vous non trouvé",
+      });
+    }
+
+    const restoringFromNoShow =
+      existing.status === "no_show" &&
+      (status === "pending" || status === "confirmed" || status === "completed");
+    if (
+      restoringFromNoShow &&
+      existing.date &&
+      existing.heure &&
+      !existing.carteCadeaux
+    ) {
+      const dateStr = new Date(existing.date).toISOString().split("T")[0];
+      const isAvailable = await Appointment.isTimeSlotAvailable(
+        dateStr,
+        existing.heure,
+        existing.service,
+        existing._id,
+      );
+      if (!isAvailable) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "Ce créneau est déjà pris. Impossible de retirer l’indication « non honoré ».",
+        });
+      }
     }
 
     const appointment = await Appointment.findByIdAndUpdate(
@@ -567,6 +724,12 @@ router.patch("/:id/reschedule", authenticateToken, async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Impossible de reprogrammer un rendez-vous déjà effectué",
+      });
+    }
+    if (appointment.status === "no_show") {
+      return res.status(400).json({
+        success: false,
+        message: "Impossible de reprogrammer un rendez-vous non honoré",
       });
     }
 
@@ -710,7 +873,7 @@ router.patch("/:id/paiement", authenticateToken, async (req, res) => {
       if (codeCarteCadeau === null || codeCarteCadeau === "") {
         update.codeCarteCadeau = null;
       } else if (typeof codeCarteCadeau === "string") {
-        update.codeCarteCadeau = codeCarteCadeau.trim();
+        update.codeCarteCadeau = normalizeGiftCardCode(codeCarteCadeau);
       } else {
         return res.status(400).json({
           success: false,
@@ -719,10 +882,65 @@ router.patch("/:id/paiement", authenticateToken, async (req, res) => {
       }
     }
 
+    const currentAppointment = await Appointment.findById(req.params.id).select(
+      "-__v",
+    );
+    if (!currentAppointment) {
+      return res.status(404).json({
+        success: false,
+        message: "Rendez-vous non trouvé",
+      });
+    }
+
+    if (
+      !currentAppointment.carteCadeaux &&
+      ((update.moyenPaiement !== undefined &&
+        update.moyenPaiement !== "carte_cadeaux") ||
+        update.paiementEffectue === false)
+    ) {
+      update.codeCarteCadeau = null;
+    }
+
+    const previousCode = normalizeGiftCardCode(currentAppointment.codeCarteCadeau);
+    const nextPaymentMethod =
+      update.moyenPaiement !== undefined
+        ? update.moyenPaiement
+        : currentAppointment.moyenPaiement;
+    const nextCode =
+      update.codeCarteCadeau !== undefined
+        ? update.codeCarteCadeau
+        : currentAppointment.codeCarteCadeau;
+    const paymentIsGiftCard =
+      nextPaymentMethod === "carte_cadeaux" && !currentAppointment.carteCadeaux;
+    const codeToMatch = normalizeGiftCardCode(nextCode);
+
+    if (paymentIsGiftCard && codeToMatch) {
+      const giftCard = await findGiftCardByCode(
+        codeToMatch,
+        currentAppointment._id,
+      );
+      if (!giftCard) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Aucune carte cadeau ne correspond à ce code. Vérifie le numéro.",
+        });
+      }
+      const alreadyLinkedToThisAppointment =
+        previousCode && previousCode === codeToMatch;
+      if (giftCard.carteCadeauUtilisee && !alreadyLinkedToThisAppointment) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Cette carte cadeau a déjà été utilisée. Elle ne peut pas être réutilisée.",
+        });
+      }
+    }
+
     const appointment = await Appointment.findByIdAndUpdate(
       req.params.id,
       update,
-      { new: true, runValidators: true }
+      { new: true, runValidators: true },
     ).select("-__v");
 
     if (!appointment) {
@@ -732,29 +950,25 @@ router.patch("/:id/paiement", authenticateToken, async (req, res) => {
       });
     }
 
-    // Si le RDV est payé en carte cadeau avec un code → marquer la carte source comme utilisée
     let giftCardMarked = null;
-    const paymentIsGiftCard =
-      appointment.moyenPaiement === "carte_cadeaux" &&
-      !appointment.carteCadeaux;
-    const codeToMatch = (appointment.codeCarteCadeau || "").trim();
+    const savedPaymentIsGiftCard =
+      appointment.moyenPaiement === "carte_cadeaux" && !appointment.carteCadeaux;
+    const savedCode = normalizeGiftCardCode(appointment.codeCarteCadeau);
 
-    if (paymentIsGiftCard && codeToMatch) {
-      const codeRegex = new RegExp(
-        `^${codeToMatch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-        "i"
-      );
-      const giftCard = await Appointment.findOne({
-        carteCadeaux: true,
-        codeCarteCadeau: codeRegex,
-        _id: { $ne: appointment._id },
-      });
+    if (previousCode && previousCode !== savedCode) {
+      await releaseGiftCardIfUnused(previousCode, appointment._id);
+    }
+    if (!savedPaymentIsGiftCard && previousCode) {
+      await releaseGiftCardIfUnused(previousCode, appointment._id);
+    }
 
+    if (savedPaymentIsGiftCard && savedCode) {
+      const giftCard = await findGiftCardByCode(savedCode, appointment._id);
       if (giftCard && !giftCard.carteCadeauUtilisee) {
         giftCard.carteCadeauUtilisee = true;
         await giftCard.save();
-        giftCardMarked = giftCard.codeCarteCadeau;
       }
+      if (giftCard) giftCardMarked = giftCard.codeCarteCadeau;
     }
 
     res.json({
@@ -812,14 +1026,14 @@ router.post(
       }
 
       // Générer le code de la carte cadeau s'il n'existe pas
-      let cardCode = appointment.codeCarteCadeau;
+      let cardCode = normalizeGiftCardCode(appointment.codeCarteCadeau);
       if (!cardCode) {
         cardCode = `CC-${Date.now().toString(36).toUpperCase()}-${Math.random()
           .toString(36)
           .substring(2, 6)
           .toUpperCase()}`;
-        appointment.codeCarteCadeau = cardCode;
       }
+      appointment.codeCarteCadeau = cardCode;
 
       // Pièce jointe : PDF personnalisé (image + texte) ou PDF généré par défaut
       const customImage = getCustomGiftCardImage();
@@ -839,8 +1053,8 @@ router.post(
         };
       } else {
         const { buffer: pdfBuffer, code: generatedCode } =
-          await generateGiftCardPDF(appointment);
-        const finalCode = generatedCode || cardCode;
+          await generateGiftCardPDF(appointment, cardCode);
+        const finalCode = normalizeGiftCardCode(generatedCode || cardCode);
         appointment.codeCarteCadeau = finalCode;
         attachment = {
           buffer: pdfBuffer,
@@ -961,6 +1175,7 @@ router.delete("/:id", authenticateToken, async (req, res) => {
 // GET - Cartes cadeaux disponibles (envoyées, non utilisées) pour l'agenda
 router.get("/gift-cards/available", authenticateToken, async (req, res) => {
   try {
+    await reconcileUsedGiftCards();
     const cards = await Appointment.find({
       carteCadeaux: true,
       carteCadeauEnvoyee: true,
@@ -985,6 +1200,7 @@ router.get("/gift-cards/available", authenticateToken, async (req, res) => {
 // GET - Cartes cadeaux expirant bientôt + archive des relances déjà envoyées
 router.get("/gift-cards/expiring-soon", authenticateToken, async (req, res) => {
   try {
+    await reconcileUsedGiftCards();
     const now = new Date();
 
     const giftCards = await Appointment.find({
@@ -1160,6 +1376,16 @@ router.post("/:id/send-followup", authenticateToken, async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Ce rendez-vous n'a pas de date",
+      });
+    }
+
+    if (
+      appointment.status === "cancelled" ||
+      appointment.status === "no_show"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Impossible d'envoyer un suivi pour un rendez-vous non honoré ou annulé",
       });
     }
 

@@ -78,6 +78,7 @@ closureSchema.statics.getBlockInfoForDate = async function (dateInput) {
   const matching = [];
 
   for (const c of closures) {
+    if (c.kind !== "head_spa_mobile") continue;
     const startStr = new Date(c.startDate).toISOString().split("T")[0];
     const endStr = new Date(c.endDate).toISOString().split("T")[0];
     if (dateStr >= startStr && dateStr <= endStr) {

@@ -2,21 +2,21 @@ import React from "react";
 
 function MentionsLegales() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#fef5f5] via-white to-[#fef5f5] pt-20 pb-16 px-4 sm:px-6 lg:px-12 mt-10">
+    <div className="min-h-screen overflow-x-hidden bg-gradient-to-br from-[#fef5f5] via-white to-[#fef5f5] pt-20 pb-16 px-4 sm:px-6 lg:px-12 mt-10">
       <div className="max-w-4xl mx-auto">
-        <div className="relative mb-12">
-          <div className="absolute inset-0 flex items-center justify-center opacity-5">
-            <h1 className="text-9xl font-black text-[#f0cfcf]">MENTIONS</h1>
+        <div className="relative mb-12 overflow-hidden">
+          <div className="absolute inset-0 hidden items-center justify-center opacity-5 sm:flex">
+            <h1 className="text-7xl font-black text-[#f0cfcf] md:text-9xl">MENTIONS</h1>
           </div>
           <div className="relative z-10">
-            <h1 className="text-5xl sm:text-6xl font-black text-[#8b6f6f] mb-6 leading-tight">
+            <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-[#8b6f6f] mb-6 leading-tight">
               Mentions légales
             </h1>
             <div className="w-24 h-1.5 bg-gradient-to-r from-[#f0cfcf] to-[#e0bfbf] mb-8 rounded-full"></div>
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl shadow-xl p-8 sm:p-12 space-y-8 border border-gray-100">
+        <div className="bg-white rounded-3xl shadow-xl p-5 sm:p-12 space-y-8 border border-gray-100">
           <section>
             <h2 className="text-2xl font-bold text-[#8b6f6f] mb-4">
               1. Informations légales

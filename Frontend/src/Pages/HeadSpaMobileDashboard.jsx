@@ -10,6 +10,7 @@ import {
   PlusIcon,
 } from "@heroicons/react/24/outline";
 import DashboardLayout from "../Components/Dashboard/DashboardLayout";
+import CreateMobileQuoteModal from "../Components/Dashboard/CreateMobileQuoteModal";
 import API_BASE_URL from "../config/api.config.js";
 import { useToast } from "../contexts/ToastContext";
 import { useNotifications } from "../contexts/NotificationContext";
@@ -149,6 +150,7 @@ function StepDot({ done, current, label }) {
 function HeadSpaMobileDashboard() {
   const [quotes, setQuotes] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const [panelTab, setPanelTab] = useState("suivi");
   const [filterBucket, setFilterBucket] = useState("all"); // all | attente | cours | termine
@@ -502,6 +504,19 @@ function HeadSpaMobileDashboard() {
 
   return (
     <DashboardLayout>
+      <CreateMobileQuoteModal
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        onSuccess={(quote) => {
+          showSuccess("Demande enregistrée");
+          loadQuotes();
+          refreshNotifications();
+          if (quote) {
+            setSelected(quote);
+            setPanelTab("suivi");
+          }
+        }}
+      />
       <div className="w-full space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div>
@@ -514,11 +529,21 @@ function HeadSpaMobileDashboard() {
               d’intervention.
             </p>
           </div>
-          {pendingCount > 0 && (
-            <span className="inline-flex items-center rounded-full bg-amber-100 px-4 py-1.5 text-sm font-semibold text-amber-800">
-              {pendingCount} en attente
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {pendingCount > 0 && (
+              <span className="inline-flex items-center rounded-full bg-amber-100 px-4 py-1.5 text-sm font-semibold text-amber-800">
+                {pendingCount} en attente
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2a9d8f] px-5 py-3 text-sm font-semibold text-white shadow-lg hover:bg-[#1d6f64]"
+            >
+              <PlusIcon className="h-5 w-5" />
+              Nouvelle demande
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">

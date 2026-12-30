@@ -130,7 +130,7 @@ export const generateGiftCardPDFFromImage = async (
  * @param {Object} appointment - Les données du rendez-vous/carte cadeaux
  * @returns {Promise<Buffer>} - Le PDF en tant que Buffer
  */
-export const generateGiftCardPDF = async (appointment) => {
+export const generateGiftCardPDF = async (appointment, existingCode) => {
   return new Promise((resolve, reject) => {
     try {
       const doc = new PDFDocument({
@@ -138,13 +138,17 @@ export const generateGiftCardPDF = async (appointment) => {
         margins: { top: 0, bottom: 0, left: 0, right: 0 },
       });
 
-      // Générer un code unique pour la carte cadeaux
-      const cardCode = `CC-${Date.now()
-        .toString(36)
-        .toUpperCase()}-${Math.random()
-        .toString(36)
-        .substring(2, 6)
-        .toUpperCase()}`;
+      // Réutiliser le code déjà enregistré pour que la carte papier et le dashboard correspondent
+      const cardCode =
+        String(existingCode || appointment?.codeCarteCadeau || "")
+          .trim()
+          .toUpperCase() ||
+        `CC-${Date.now()
+          .toString(36)
+          .toUpperCase()}-${Math.random()
+          .toString(36)
+          .substring(2, 6)
+          .toUpperCase()}`;
 
       const chunks = [];
       doc.on("data", (chunk) => chunks.push(chunk));

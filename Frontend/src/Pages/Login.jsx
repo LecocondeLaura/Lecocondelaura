@@ -73,7 +73,7 @@ function Login() {
       <div className="max-w-md w-full">
         <div className="bg-white rounded-3xl shadow-2xl p-8 md:p-10 border border-gray-100">
           <div className="text-center mb-8">
-            <h1 className="text-4xl font-black text-[#8b6f6f] mb-2">
+            <h1 className="text-3xl font-black text-[#8b6f6f] mb-2 sm:text-4xl">
               Le Cocon de Laura
             </h1>
             <div className="w-24 h-1.5 bg-gradient-to-r from-[#f0cfcf] to-[#e0bfbf] mx-auto mb-4 rounded-full"></div>

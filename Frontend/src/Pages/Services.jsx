@@ -24,8 +24,8 @@ function Services() {
           </h1>
           <div className="mx-auto mt-5 h-px w-16 bg-[#e8a8b2]/80" />
           <p className="mx-auto mt-5 max-w-2xl font-body text-base leading-relaxed text-[#6e5656]/65 sm:text-lg">
-            Quatre rituels autour du cuir chevelu — du soin découverte au rituel
-            ultime — pour une détente profonde, à votre rythme.
+            Quatre rituels autour du cuir chevelu, du soin découverte au rituel
+            ultime, pour une détente profonde, à votre rythme.
           </p>
         </header>
 
@@ -43,12 +43,20 @@ function Services() {
             <p className="mx-auto mt-4 max-w-md font-body text-sm text-white/70 sm:text-base">
               Choisissez votre soin et réservez en quelques minutes.
             </p>
-            <Link
-              to="/contact"
-              className="mt-8 inline-flex rounded-full bg-white px-8 py-3.5 font-body text-sm font-semibold tracking-wide text-[#6e5656] shadow-lg transition-all hover:scale-105"
-            >
-              Réserver maintenant
-            </Link>
+            <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+              <Link
+                to="/contact"
+                className="inline-flex items-center justify-center rounded-full bg-white px-8 py-3.5 font-body text-sm font-semibold tracking-wide text-[#6e5656] shadow-lg transition-all hover:scale-105"
+              >
+                Réserver maintenant
+              </Link>
+              <Link
+                to="/carte-cadeau"
+                className="inline-flex items-center justify-center rounded-full border border-white/50 px-8 py-3.5 font-body text-sm font-semibold tracking-wide text-white transition-all hover:bg-white/10"
+              >
+                Offrir une carte cadeau
+              </Link>
+            </div>
           </div>
         </div>
       </div>

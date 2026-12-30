@@ -1,10 +1,11 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import HeadSpaMobileImage from "../../assets/HeadSpaMobile.jpg";
 
 function HeadSpaMobilePreview() {
   return (
-    <section className="relative overflow-hidden bg-[#faf6f4] py-14 sm:py-16 md:py-20">
+    <section className="relative overflow-hidden py-14 sm:py-16 md:py-20">
       {/* Atmosphère douce — pas d’image full-bleed */}
       <div
         className="pointer-events-none absolute inset-0"
@@ -12,8 +13,24 @@ function HeadSpaMobilePreview() {
           background: `
             radial-gradient(ellipse 50% 60% at 12% 40%, rgba(240,207,207,0.55) 0%, transparent 60%),
             radial-gradient(ellipse 45% 50% at 88% 70%, rgba(232,168,178,0.28) 0%, transparent 55%),
-            linear-gradient(180deg, #fdf8f6 0%, #faf6f4 50%, #f5ebe8 100%)
+            linear-gradient(180deg, #f6eeeb 0%, #faf6f4 28%, #f8f1ef 72%, #f7f1ef 100%)
           `,
+        }}
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-20 sm:h-28"
+        style={{
+          background:
+            "linear-gradient(180deg, #f6eeeb 0%, rgba(246,238,235,0.45) 50%, transparent 100%)",
+        }}
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-20 sm:h-28"
+        style={{
+          background:
+            "linear-gradient(180deg, transparent 0%, rgba(247,241,239,0.7) 55%, #f7f1ef 100%)",
         }}
         aria-hidden
       />
@@ -29,13 +46,13 @@ function HeadSpaMobilePreview() {
             <span className="font-alex-brush text-[#c97886]">Mobile</span>
           </h2>
           <p className="mt-5 max-w-md font-body text-base font-light leading-relaxed text-[#6e5656]/70 sm:text-lg">
-            Laura se déplace en entreprise, hôtel &amp; spa ou EHPAD.
-            Le même rituel japonais — là où vous êtes.
+            Laura se déplace en entreprise, hôtel &amp; spa ou EHPAD. Le même
+            rituel japonais là où vous êtes.
           </p>
           <div className="mt-9">
             <Link
               to="/head-spa-mobile"
-              className="group inline-flex items-center gap-2 rounded-full bg-[#6e5656] px-8 py-3.5 font-body text-sm font-semibold tracking-[0.08em] text-white transition hover:bg-[#5a4343]"
+              className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#6e5656] px-6 py-3.5 text-center font-body text-sm font-semibold tracking-[0.08em] text-white transition hover:bg-[#5a4343] sm:w-auto sm:px-8"
             >
               Découvrir le Head Spa Mobile
               <ArrowRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -61,7 +78,7 @@ function HeadSpaMobilePreview() {
             }}
           >
             <img
-              src="/landing.png"
+              src={HeadSpaMobileImage}
               alt="Head Spa Mobile — soin hors salon"
               className="h-full w-full object-cover scale-105"
             />

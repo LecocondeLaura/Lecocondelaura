@@ -11,6 +11,7 @@ import { PlusIcon } from "@heroicons/react/24/outline";
 function Agenda() {
   const [appointments, setAppointments] = useState([]);
   const [closures, setClosures] = useState([]);
+  const [openDays, setOpenDays] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -38,6 +39,7 @@ function Agenda() {
         } else {
           loadAppointments();
           loadClosures();
+          loadOpenDays();
         }
       })
       .catch(() => {
@@ -76,9 +78,26 @@ function Agenda() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
-      if (data.success) setClosures(data.data || []);
+      if (data.success) {
+        setClosures(
+          (data.data || []).filter((c) => c.kind === "head_spa_mobile"),
+        );
+      }
     } catch (err) {
-      console.error("Erreur chargement congés:", err);
+      console.error("Erreur chargement Head Spa Mobile:", err);
+    }
+  };
+
+  const loadOpenDays = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_BASE_URL}/availability`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (data.success) setOpenDays(data.data || []);
+    } catch (err) {
+      console.error("Erreur chargement disponibilités:", err);
     }
   };
 
@@ -161,6 +180,8 @@ function Agenda() {
           confirmed: "Rendez-vous confirmé avec succès",
           cancelled: "Rendez-vous annulé",
           pending: "Statut remis en attente",
+          completed: "Séance marquée comme effectuée",
+          no_show: "Rendez-vous marqué comme non honoré",
         };
         showSuccess(statusMessages[newStatus] || "Statut mis à jour");
         loadAppointments();
@@ -202,13 +223,16 @@ function Agenda() {
             ? data.message
             : "Moyen de paiement mis à jour"
         );
-        if (selectedAppointment && selectedAppointment._id === appointmentId) {
-          setSelectedAppointment({
-            ...selectedAppointment,
-            moyenPaiement: data.data.moyenPaiement ?? null,
-            paiementEffectue: data.data.paiementEffectue,
-          });
-        }
+        setSelectedAppointment((prev) =>
+          prev && prev._id === appointmentId
+            ? {
+                ...prev,
+                moyenPaiement: data.data.moyenPaiement ?? null,
+                paiementEffectue: data.data.paiementEffectue,
+                codeCarteCadeau: data.data.codeCarteCadeau ?? prev.codeCarteCadeau,
+              }
+            : prev,
+        );
         setAppointments((prev) =>
           prev.map((apt) =>
             apt._id === appointmentId
@@ -241,6 +265,7 @@ function Agenda() {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
+            moyenPaiement: codeCarteCadeau ? "carte_cadeaux" : undefined,
             codeCarteCadeau: codeCarteCadeau || null,
           }),
         }
@@ -253,28 +278,36 @@ function Agenda() {
             ? data.message
             : "Code carte cadeau mis à jour"
         );
-        if (selectedAppointment && selectedAppointment._id === appointmentId) {
-          setSelectedAppointment({
-            ...selectedAppointment,
-            codeCarteCadeau: data.data.codeCarteCadeau ?? null,
-          });
-        }
+        setSelectedAppointment((prev) =>
+          prev && prev._id === appointmentId
+            ? {
+                ...prev,
+                moyenPaiement: data.data.moyenPaiement ?? prev.moyenPaiement,
+                paiementEffectue: data.data.paiementEffectue,
+                codeCarteCadeau: data.data.codeCarteCadeau ?? null,
+              }
+            : prev,
+        );
         setAppointments((prev) =>
           prev.map((apt) =>
             apt._id === appointmentId
               ? {
                   ...apt,
+                  moyenPaiement: data.data.moyenPaiement ?? apt.moyenPaiement,
+                  paiementEffectue: data.data.paiementEffectue,
                   codeCarteCadeau: data.data.codeCarteCadeau ?? null,
                 }
               : apt
           )
         );
-      } else {
-        showError(data.message || "Erreur lors de la mise à jour du code");
+        return true;
       }
+      showError(data.message || "Erreur lors de la mise à jour du code");
+      return false;
     } catch (error) {
       console.error("Erreur lors de la mise à jour du code carte cadeau:", error);
       showError("Erreur lors de la mise à jour du code");
+      return false;
     }
   };
 
@@ -416,6 +449,7 @@ function Agenda() {
           <Calendar
             appointments={appointments}
             closures={closures}
+            openDays={openDays}
             onAppointmentClick={setSelectedAppointment}
           />
         )}

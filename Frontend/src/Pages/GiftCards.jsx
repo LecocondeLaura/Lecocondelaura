@@ -4,12 +4,14 @@ import {
   CreditCardIcon,
   PaperAirplaneIcon,
   CheckCircleIcon,
-  ClockIcon,
   EnvelopeIcon,
   PlusIcon,
   FunnelIcon,
   ArrowsUpDownIcon,
   TrashIcon,
+  ArchiveBoxIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
 } from "@heroicons/react/24/outline";
 import API_BASE_URL from "../config/api.config.js";
 import DashboardLayout from "../Components/Dashboard/DashboardLayout";
@@ -22,7 +24,9 @@ function GiftCards() {
   const [appointments, setAppointments] = useState([]);
   const [expiringSoon, setExpiringSoon] = useState([]);
   const [remindedCards, setRemindedCards] = useState([]);
-  const [showRemindedArchive, setShowRemindedArchive] = useState(true);
+  const [showRelances, setShowRelances] = useState(false);
+  const [relanceFilter, setRelanceFilter] = useState("todo");
+  const [relancePage, setRelancePage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const { showSuccess, showError } = useToast();
@@ -31,6 +35,10 @@ function GiftCards() {
   const [selectedYear, setSelectedYear] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
   const [sortBy, setSortBy] = useState("status");
+  const [showArchives, setShowArchives] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 6;
+  const RELANCE_PAGE_SIZE = 5;
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -311,7 +319,15 @@ function GiftCards() {
   const { years, months } = getAvailableYearsAndMonths();
 
   // Filtrer les cartes cadeaux
-  let giftCards = appointments.filter((apt) => apt.carteCadeaux);
+  const allGiftCards = appointments.filter((apt) => apt.carteCadeaux);
+  const archivedCount = allGiftCards.filter((gc) => gc.carteCadeauUtilisee).length;
+  const pendingCount = allGiftCards.filter((gc) => !gc.paiementEffectue).length;
+  const unusedCount = allGiftCards.filter(
+    (gc) => gc.carteCadeauEnvoyee && !gc.carteCadeauUtilisee,
+  ).length;
+  let giftCards = allGiftCards.filter((gc) =>
+    showArchives ? gc.carteCadeauUtilisee : !gc.carteCadeauUtilisee,
+  );
 
   // Appliquer le filtre par mois/année
   if (selectedMonth || selectedYear) {
@@ -341,7 +357,6 @@ function GiftCards() {
         );
       if (filterStatus === "reminded")
         return gc.relanceEnvoyee && !gc.carteCadeauUtilisee;
-      if (filterStatus === "used") return gc.carteCadeauUtilisee;
       return true;
     });
   }
@@ -386,6 +401,41 @@ function GiftCards() {
     return 0;
   });
 
+  const totalPages = Math.max(1, Math.ceil(giftCards.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedGiftCards = giftCards.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  );
+
+  const relanceList =
+    relanceFilter === "done" ? remindedArchive : expiringSoon;
+  const relanceTotalPages = Math.max(
+    1,
+    Math.ceil(relanceList.length / RELANCE_PAGE_SIZE),
+  );
+  const relanceSafePage = Math.min(relancePage, relanceTotalPages);
+  const paginatedRelances = relanceList.slice(
+    (relanceSafePage - 1) * RELANCE_PAGE_SIZE,
+    relanceSafePage * RELANCE_PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [showArchives, showRelances, filterStatus, selectedMonth, selectedYear, sortBy]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
+  useEffect(() => {
+    setRelancePage(1);
+  }, [relanceFilter, showRelances]);
+
+  useEffect(() => {
+    if (relancePage > relanceTotalPages) setRelancePage(relanceTotalPages);
+  }, [relancePage, relanceTotalPages]);
+
   const handleCreateSuccess = () => {
     showSuccess("Carte cadeau créée avec succès ! Un email a été envoyé au client.");
     loadAppointments();
@@ -403,27 +453,74 @@ function GiftCards() {
       <div className="max-w-7xl mx-auto">
         <div className="mb-8">
           <div className="mb-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h1 className="text-2xl sm:text-4xl md:text-5xl font-black text-[#8b6f6f] mb-2">
-                  Cartes cadeaux
+                  {showRelances
+                    ? "Relances"
+                    : showArchives
+                      ? "Archives"
+                      : "Cartes cadeaux"}
                 </h1>
                 <p className="text-sm sm:text-base text-gray-600">
-                  Gérez les demandes de cartes cadeaux
+                  {showRelances
+                    ? "Cartes à relancer et relances déjà envoyées"
+                    : showArchives
+                      ? "Cartes déjà utilisées, conservées pour éviter toute réutilisation"
+                      : "Gérez les demandes de cartes cadeaux"}
                 </p>
               </div>
-              <button
-                onClick={() => setIsCreateModalOpen(true)}
-                className="flex items-center gap-2 px-6 py-3 bg-[#8b6f6f] text-white rounded-xl font-semibold hover:bg-[#7a5f5f] transition-colors shadow-lg"
-              >
-                <PlusIcon className="w-5 h-5" />
-                <span className="hidden sm:inline">Nouvelle carte cadeau</span>
-                <span className="sm:hidden">Nouvelle</span>
-              </button>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRelances((open) => !open);
+                    setShowArchives(false);
+                  }}
+                  className={`flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold shadow-lg transition-colors ${
+                    showRelances
+                      ? "bg-[#8b6f6f] text-white hover:bg-[#7a5f5f]"
+                      : "border border-[#8b6f6f]/20 bg-white text-[#8b6f6f] hover:bg-[#fcebeb]"
+                  }`}
+                >
+                  <EnvelopeIcon className="h-5 w-5" />
+                  {showRelances
+                    ? "Cartes en cours"
+                    : `Relance (${expiringSoon.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowArchives((open) => !open);
+                    setShowRelances(false);
+                  }}
+                  className={`flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold shadow-lg transition-colors ${
+                    showArchives
+                      ? "bg-[#8b6f6f] text-white hover:bg-[#7a5f5f]"
+                      : "border border-[#8b6f6f]/20 bg-white text-[#8b6f6f] hover:bg-[#fcebeb]"
+                  }`}
+                >
+                  <ArchiveBoxIcon className="h-5 w-5" />
+                  {showArchives
+                    ? "Cartes en cours"
+                    : `Archives (${archivedCount})`}
+                </button>
+                {!showArchives && !showRelances && (
+                  <button
+                    onClick={() => setIsCreateModalOpen(true)}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-[#8b6f6f] px-6 py-3 font-semibold text-white shadow-lg transition-colors hover:bg-[#7a5f5f]"
+                  >
+                    <PlusIcon className="h-5 w-5" />
+                    <span className="hidden sm:inline">Nouvelle carte cadeau</span>
+                    <span className="sm:hidden">Nouvelle</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Filtres et tri */}
+          {!showRelances && (
           <div className="flex flex-wrap items-center gap-4 mb-6 p-4 sm:p-5 bg-white rounded-xl shadow-lg border border-gray-100">
             <div className="flex items-center gap-2 flex-wrap">
               <FunnelIcon className="w-5 h-5 text-[#8b6f6f] shrink-0" />
@@ -440,8 +537,9 @@ function GiftCards() {
                 <option value="pending">En attente de paiement</option>
                 <option value="paid">Payées (à envoyer)</option>
                 <option value="sent">Envoyées (non utilisées)</option>
-                <option value="reminded">Relances envoyées</option>
-                <option value="used">Utilisées</option>
+                {!showArchives && (
+                  <option value="reminded">Relances envoyées</option>
+                )}
               </select>
               <select
                 value={selectedMonth}
@@ -481,7 +579,7 @@ function GiftCards() {
                 className="px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-[#8b6f6f] focus:ring-1 focus:ring-[#f0cfcf] focus:outline-none text-sm font-medium"
                 aria-label="Trier par"
               >
-                <option value="status">Par statut (à traiter → utilisées)</option>
+                <option value="status">Par statut (à traiter d'abord)</option>
                 <option value="date-desc">Plus récentes d'abord</option>
                 <option value="date-asc">Plus anciennes d'abord</option>
                 <option value="name-asc">Nom A → Z</option>
@@ -503,137 +601,94 @@ function GiftCards() {
               </button>
             )}
           </div>
+          )}
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
             <div className="bg-white rounded-xl p-4 shadow-lg border border-gray-100">
               <p className="text-sm text-gray-600 mb-1">Total</p>
               <p className="text-2xl font-black text-[#8b6f6f]">
-                {giftCards.length}
+                {allGiftCards.length}
               </p>
             </div>
             <div className="bg-white rounded-xl p-4 shadow-lg border border-gray-100">
               <p className="text-sm text-gray-600 mb-1">En attente</p>
               <p className="text-2xl font-black text-yellow-600">
-                {giftCards.filter((gc) => !gc.paiementEffectue).length}
+                {pendingCount}
               </p>
             </div>
             <div className="bg-white rounded-xl p-4 shadow-lg border border-gray-100">
-              <p className="text-sm text-gray-600 mb-1">Payées</p>
-              <p className="text-2xl font-black text-green-600">
-                {
-                  giftCards.filter(
-                    (gc) => gc.paiementEffectue && !gc.carteCadeauEnvoyee
-                  ).length
-                }
-              </p>
-            </div>
-            <div className="bg-white rounded-xl p-4 shadow-lg border border-gray-100">
-              <p className="text-sm text-gray-600 mb-1">Envoyées</p>
+              <p className="text-sm text-gray-600 mb-1">Non utilisées</p>
               <p className="text-2xl font-black text-blue-600">
-                {giftCards.filter((gc) => gc.carteCadeauEnvoyee).length}
+                {unusedCount}
               </p>
             </div>
           </div>
 
-          {/* Section des cartes expirant bientôt (à relancer) */}
-          {expiringSoon.length > 0 && (
-            <div className="mb-6 bg-yellow-50 border-2 border-yellow-200 rounded-xl p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <ClockIcon className="w-6 h-6 text-yellow-600" />
-                <h2 className="text-xl font-black text-yellow-800">
-                  Cartes cadeaux à relancer ({expiringSoon.length})
-                </h2>
+          {showRelances && (
+            <div className="mb-6 space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  {
+                    id: "todo",
+                    label: "À relancer",
+                    count: expiringSoon.length,
+                  },
+                  {
+                    id: "done",
+                    label: "Déjà relancées",
+                    count: remindedArchive.length,
+                  },
+                ].map((filter) => (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    onClick={() => setRelanceFilter(filter.id)}
+                    className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                      relanceFilter === filter.id
+                        ? "bg-[#8b6f6f] text-white"
+                        : "border border-gray-200 bg-white text-gray-600 hover:border-[#8b6f6f]/40"
+                    }`}
+                  >
+                    {filter.label}
+                    <span className="ml-1.5 opacity-80">({filter.count})</span>
+                  </button>
+                ))}
               </div>
-              <p className="text-sm text-yellow-700 mb-4">
-                Ces cartes expirent bientôt. Envoyez une relance pour rappeler
-                aux clients de les utiliser — elles disparaîtront ensuite de
-                cette liste.
-              </p>
-              <div className="space-y-3">
-                {expiringSoon.map((card) => {
-                  const expirationDate = new Date(card.expirationDate);
-                  const expirationFormatted = expirationDate.toLocaleDateString(
-                    "fr-FR",
-                    {
-                      weekday: "long",
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    }
-                  );
 
-                  return (
-                    <div
-                      key={card._id}
-                      className="bg-white rounded-lg p-4 border border-yellow-200"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div className="flex-1">
-                          <p className="font-semibold text-gray-800">
-                            {card.prenom} {card.nom}
-                          </p>
-                          <p className="text-sm text-gray-600">
-                            {card.service} • Code: {card.codeCarteCadeau}
-                          </p>
-                          <p className="text-xs text-yellow-700 mt-1">
-                            Expire le {expirationFormatted} (
-                            {card.daysUntilExpiration} jour
-                            {card.daysUntilExpiration > 1 ? "s" : ""} restant
-                            {card.daysUntilExpiration > 1 ? "s" : ""})
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => sendReminder(card._id)}
-                          className="flex items-center gap-2 px-4 py-2 bg-yellow-500 text-white rounded-lg font-semibold hover:bg-yellow-600 transition-colors text-sm whitespace-nowrap"
-                        >
-                          <EnvelopeIcon className="w-4 h-4" />
-                          Envoyer relance
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Archive des relances déjà envoyées — toujours visible */}
-          <div className="mb-6 rounded-xl border-2 border-emerald-200 bg-emerald-50 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowRemindedArchive((v) => !v)}
-              className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-emerald-100/60 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <CheckCircleIcon className="w-6 h-6 text-emerald-600 flex-shrink-0" />
-                <div>
-                  <p className="text-lg font-black text-emerald-900">
-                    Relances déjà envoyées ({remindedArchive.length})
-                  </p>
-                  <p className="text-sm text-emerald-800/80">
-                    Ici tu retrouves les cartes après avoir fait la relance
+              {relanceList.length === 0 ? (
+                <div
+                  className={`rounded-xl border-2 p-6 ${
+                    relanceFilter === "todo"
+                      ? "border-yellow-200 bg-yellow-50"
+                      : "border-emerald-200 bg-emerald-50"
+                  }`}
+                >
+                  <p
+                    className={`text-sm font-semibold ${
+                      relanceFilter === "todo"
+                        ? "text-yellow-800"
+                        : "text-emerald-800"
+                    }`}
+                  >
+                    {relanceFilter === "todo"
+                      ? "Aucune carte à relancer pour le moment."
+                      : "Aucune relance envoyée pour le moment."}
                   </p>
                 </div>
-              </div>
-              <span className="text-sm font-bold text-emerald-800 px-3 py-1.5 rounded-lg bg-white/80 border border-emerald-200">
-                {showRemindedArchive ? "Masquer" : "Afficher"}
-              </span>
-            </button>
-
-            {showRemindedArchive && (
-              <div className="border-t border-emerald-200 px-5 pb-5 pt-4 space-y-3 bg-white/50">
-                {remindedArchive.length === 0 ? (
-                  <p className="text-sm text-emerald-800/70 py-2">
-                    Aucune relance envoyée pour le moment. Dès qu&apos;une
-                    relance est faite, la carte apparaît ici.
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-sm text-gray-500">
+                    {relanceList.length} carte
+                    {relanceList.length > 1 ? "s" : ""} · page {relanceSafePage}{" "}
+                    / {relanceTotalPages}
                   </p>
-                ) : (
-                  remindedArchive.map((card) => {
+                  {paginatedRelances.map((card) => {
                     const expirationDate = card.expirationDate
                       ? new Date(card.expirationDate)
                       : null;
                     const expirationFormatted = expirationDate
                       ? expirationDate.toLocaleDateString("fr-FR", {
+                          weekday: "long",
                           day: "numeric",
                           month: "long",
                           year: "numeric",
@@ -643,57 +698,135 @@ function GiftCards() {
                     return (
                       <div
                         key={card._id}
-                        className="rounded-lg border border-emerald-100 bg-white p-4 shadow-sm"
+                        className={`rounded-xl border bg-white p-4 shadow-sm ${
+                          relanceFilter === "todo"
+                            ? "border-yellow-200"
+                            : "border-emerald-100"
+                        }`}
                       >
-                        <p className="font-semibold text-gray-800">
-                          {card.prenom} {card.nom}
-                        </p>
-                        <p className="text-sm text-gray-600">
-                          {card.service}
-                          {card.codeCarteCadeau
-                            ? ` • Code: ${card.codeCarteCadeau}`
-                            : ""}
-                        </p>
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
-                          {card.dateRelance && (
-                            <span className="text-emerald-700 font-medium">
-                              Relance le{" "}
-                              {new Date(card.dateRelance).toLocaleDateString(
-                                "fr-FR"
-                              )}
-                            </span>
-                          )}
-                          {expirationFormatted && (
-                            <span>
-                              Expire le {expirationFormatted}
-                              {typeof card.daysUntilExpiration === "number"
-                                ? card.daysUntilExpiration >= 0
-                                  ? ` (${card.daysUntilExpiration} j restants)`
-                                  : " (expirée)"
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex-1">
+                            <p className="font-semibold text-gray-800">
+                              {card.prenom} {card.nom}
+                            </p>
+                            <p className="text-sm text-gray-600">
+                              {card.service}
+                              {card.codeCarteCadeau
+                                ? ` • Code: ${card.codeCarteCadeau}`
                                 : ""}
-                            </span>
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                              {relanceFilter === "done" && card.dateRelance && (
+                                <span className="font-medium text-emerald-700">
+                                  Relancée le{" "}
+                                  {new Date(card.dateRelance).toLocaleDateString(
+                                    "fr-FR",
+                                  )}
+                                </span>
+                              )}
+                              {expirationFormatted && (
+                                <span
+                                  className={
+                                    relanceFilter === "todo"
+                                      ? "text-yellow-700"
+                                      : "text-gray-500"
+                                  }
+                                >
+                                  Expire le {expirationFormatted}
+                                  {typeof card.daysUntilExpiration === "number"
+                                    ? card.daysUntilExpiration >= 0
+                                      ? ` (${card.daysUntilExpiration} j restants)`
+                                      : " (expirée)"
+                                    : ""}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {relanceFilter === "todo" && (
+                            <button
+                              onClick={() => sendReminder(card._id)}
+                              className="flex items-center justify-center gap-2 rounded-lg bg-yellow-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-yellow-600"
+                            >
+                              <EnvelopeIcon className="h-4 w-4" />
+                              Envoyer relance
+                            </button>
                           )}
                         </div>
                       </div>
                     );
-                  })
-                )}
-              </div>
-            )}
-          </div>
+                  })}
+                  {relanceTotalPages > 1 && (
+                    <div className="flex flex-col items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-lg sm:flex-row">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRelancePage((page) => Math.max(1, page - 1))
+                        }
+                        disabled={relanceSafePage === 1}
+                        className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-[#8b6f6f] disabled:opacity-40"
+                      >
+                        <ChevronLeftIcon className="h-4 w-4" />
+                        Précédent
+                      </button>
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        {Array.from(
+                          { length: relanceTotalPages },
+                          (_, index) => index + 1,
+                        ).map((page) => (
+                          <button
+                            key={page}
+                            type="button"
+                            onClick={() => setRelancePage(page)}
+                            className={`h-9 min-w-9 rounded-lg px-2 text-sm font-semibold ${
+                              page === relanceSafePage
+                                ? "bg-[#8b6f6f] text-white"
+                                : "bg-[#fcebeb] text-[#8b6f6f]"
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRelancePage((page) =>
+                            Math.min(relanceTotalPages, page + 1),
+                          )
+                        }
+                        disabled={relanceSafePage === relanceTotalPages}
+                        className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-[#8b6f6f] disabled:opacity-40"
+                      >
+                        Suivant
+                        <ChevronRightIcon className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {isLoading ? (
+        {showRelances ? null : isLoading ? (
           <div className="text-center py-12">
             <p className="text-gray-600">Chargement des cartes cadeaux...</p>
           </div>
         ) : giftCards.length === 0 ? (
           <div className="text-center py-12 bg-white rounded-2xl shadow-lg">
-            <p className="text-gray-600">Aucune carte cadeau pour le moment</p>
+            <p className="text-gray-600">
+              {showArchives
+                ? "Aucune carte utilisée dans les archives"
+                : "Aucune carte cadeau pour le moment"}
+            </p>
           </div>
         ) : (
           <div className="space-y-4">
-            {giftCards.map((giftCard) => (
+            <p className="text-sm text-gray-500">
+              {giftCards.length} carte{giftCards.length > 1 ? "s" : ""} · page{" "}
+              {safePage} / {totalPages}
+            </p>
+            {paginatedGiftCards.map((giftCard) => (
               <div
                 key={giftCard._id}
                 className="bg-white rounded-2xl p-4 sm:p-6 shadow-lg border border-gray-100 hover:shadow-xl transition-all duration-300"
@@ -851,6 +984,48 @@ function GiftCards() {
                 </div>
               </div>
             ))}
+            {totalPages > 1 && (
+              <div className="flex flex-col items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-lg sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  disabled={safePage === 1}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-[#8b6f6f] disabled:opacity-40"
+                >
+                  <ChevronLeftIcon className="h-4 w-4" />
+                  Précédent
+                </button>
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  {Array.from({ length: totalPages }, (_, index) => index + 1).map(
+                    (page) => (
+                      <button
+                        key={page}
+                        type="button"
+                        onClick={() => setCurrentPage(page)}
+                        className={`h-9 min-w-9 rounded-lg px-2 text-sm font-semibold ${
+                          page === safePage
+                            ? "bg-[#8b6f6f] text-white"
+                            : "bg-[#fcebeb] text-[#8b6f6f]"
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    ),
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCurrentPage((page) => Math.min(totalPages, page + 1))
+                  }
+                  disabled={safePage === totalPages}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-[#8b6f6f] disabled:opacity-40"
+                >
+                  Suivant
+                  <ChevronRightIcon className="h-4 w-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
