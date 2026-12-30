@@ -43,6 +43,8 @@ function AppointmentModal({
   const [loadingGiftCards, setLoadingGiftCards] = useState(false);
   const [notes, setNotes] = useState("");
   const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [giftCardMessage, setGiftCardMessage] = useState("");
 
   useEffect(() => {
     if (!appointment?.date) return;
@@ -56,6 +58,8 @@ function AppointmentModal({
 
   useEffect(() => {
     setNotes(appointment?.notes || "");
+    setNotesOpen(false);
+    setGiftCardMessage("");
   }, [appointment?._id, appointment?.notes]);
 
   useEffect(() => {
@@ -81,6 +85,8 @@ function AppointmentModal({
         const data = await response.json();
         if (!cancelled && data.success) {
           setAvailableGiftCards(data.data || []);
+        } else if (!cancelled) {
+          setAvailableGiftCards([]);
         }
       } catch (error) {
         console.error("Erreur chargement cartes cadeaux:", error);
@@ -232,22 +238,22 @@ function AppointmentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="bg-gradient-to-br from-[#f0cfcf] to-[#e0bfbf] p-6 flex items-center justify-between">
-          <h3 className="text-2xl font-black text-white">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#2f2826]/55 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[2rem] bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-2xl">
+        <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#f0cfcf] via-[#e8b8be] to-[#c97886] p-4 sm:p-6">
+          <h3 className="min-w-0 text-xl font-black leading-tight text-white sm:text-2xl">
             Détails du rendez-vous
           </h3>
           <button
             onClick={handleClose}
-            className="p-2 rounded-lg bg-white/20 hover:bg-white/30 transition-colors text-white"
+            className="shrink-0 rounded-lg bg-white/20 p-2 text-white transition-colors hover:bg-white/30"
             aria-label="Fermer"
           >
             <XMarkIcon className="w-6 h-6" />
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
           <div className="bg-[#fcebeb] rounded-xl p-5">
             <h4 className="font-bold text-[#8b6f6f] mb-4 text-lg flex items-center gap-2">
               <UserIcon className="w-5 h-5" />
@@ -270,39 +276,6 @@ function AppointmentModal({
               </p>
             </div>
           </div>
-
-          {/* Note interne — en haut pour bien la voir */}
-          {onSaveNotes && (
-            <div className="rounded-xl border-2 border-[#e8c96a] bg-[#fff8e1] p-5">
-              <h4 className="mb-2 flex items-center gap-2 text-lg font-bold text-[#8b6f6f]">
-                <PencilSquareIcon className="h-5 w-5" />
-                Note sur cette cliente
-              </h4>
-              <p className="mb-3 text-xs text-gray-600">
-                Après enregistrement, la note s’affiche sur la card dans
-                l’agenda (non envoyée à la cliente).
-              </p>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={3}
-                maxLength={2000}
-                placeholder="Ex. : préfère musique douce, allergie, à rappeler…"
-                className="w-full rounded-xl border border-[#e8c96a] bg-white px-3 py-2.5 text-sm text-gray-700 outline-none focus:ring-2 focus:ring-[#f0cfcf]"
-              />
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <span className="text-xs text-gray-400">{notes.length}/2000</span>
-                <button
-                  type="button"
-                  onClick={handleSaveNotes}
-                  disabled={!notesDirty || isSavingNotes}
-                  className="rounded-xl bg-[#8b6f6f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7a5f5f] disabled:opacity-50"
-                >
-                  {isSavingNotes ? "Enregistrement…" : "Enregistrer la note"}
-                </button>
-              </div>
-            </div>
-          )}
 
           <div className="bg-[#fcebeb] rounded-xl p-5">
             <h4 className="font-bold text-[#8b6f6f] mb-4 text-lg flex items-center gap-2">
@@ -335,7 +308,9 @@ function AppointmentModal({
                         ? "bg-green-100 text-green-800"
                         : appointment.status === "cancelled"
                           ? "bg-red-100 text-red-800"
-                          : "bg-yellow-100 text-yellow-800"
+                          : appointment.status === "no_show"
+                            ? "bg-amber-100 text-amber-900"
+                            : "bg-yellow-100 text-yellow-800"
                   }`}
                 >
                   {appointment.status === "cancelled" && (
@@ -347,7 +322,9 @@ function AppointmentModal({
                       ? "Confirmé"
                       : appointment.status === "cancelled"
                         ? "Annulé"
-                        : "En attente"}
+                        : appointment.status === "no_show"
+                          ? "Non honoré"
+                          : "En attente"}
                 </span>
               </p>
               {!appointment.carteCadeaux && (
@@ -396,13 +373,28 @@ function AppointmentModal({
                       </label>
                       <select
                         value={giftCardCode}
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const value = e.target.value;
+                          const previous = giftCardCode;
                           setGiftCardCode(value);
-                          if (onUpdateCodeCarteCadeau) {
-                            onUpdateCodeCarteCadeau(
-                              appointment._id,
-                              value || null,
+                          setGiftCardMessage("");
+                          if (!onUpdateCodeCarteCadeau) return;
+                          const ok = await onUpdateCodeCarteCadeau(
+                            appointment._id,
+                            value || null,
+                          );
+                          if (!ok) {
+                            setGiftCardCode(previous);
+                            return;
+                          }
+                          if (value) {
+                            setGiftCardMessage(
+                              "Carte marquée comme utilisée. Elle ne pourra plus être réutilisée.",
+                            );
+                            setAvailableGiftCards((prev) =>
+                              prev.filter(
+                                (card) => card.codeCarteCadeau !== value,
+                              ),
                             );
                           }
                         }}
@@ -415,10 +407,12 @@ function AppointmentModal({
                         </option>
                         {giftCardCode &&
                           !availableGiftCards.some(
-                            (c) => c.codeCarteCadeau === giftCardCode,
+                            (c) =>
+                              String(c.codeCarteCadeau || "").toUpperCase() ===
+                              String(giftCardCode).toUpperCase(),
                           ) && (
                             <option value={giftCardCode}>
-                              {giftCardCode} (déjà sélectionnée)
+                              {giftCardCode} (utilisée pour ce rendez-vous)
                             </option>
                           )}
                         {availableGiftCards.map((card) => (
@@ -432,9 +426,16 @@ function AppointmentModal({
                       </select>
                       <span className="text-xs text-gray-500">
                         {availableGiftCards.length === 0 && !loadingGiftCards
-                          ? "Aucune carte cadeau disponible (envoyée et non utilisée)."
+                          ? giftCardCode
+                            ? "Cette carte est maintenant archivée comme utilisée."
+                            : "Aucune carte cadeau disponible (envoyée et non utilisée)."
                           : "Choisis le code dans la liste — la carte sera marquée comme utilisée."}
                       </span>
+                      {giftCardMessage && (
+                        <span className="text-xs font-semibold text-emerald-700">
+                          {giftCardMessage}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -484,7 +485,8 @@ function AppointmentModal({
           {onReschedule &&
             !appointment.carteCadeaux &&
             appointment.status !== "cancelled" &&
-            appointment.status !== "completed" && (
+            appointment.status !== "completed" &&
+            appointment.status !== "no_show" && (
               <div className="bg-[#fcebeb] rounded-xl p-5">
                 <h4 className="font-bold text-[#8b6f6f] mb-2 text-lg flex items-center gap-2">
                   <CalendarIcon className="w-5 h-5" />
@@ -583,7 +585,63 @@ function AppointmentModal({
               </div>
             )}
 
-          <div className="flex justify-end gap-3 flex-wrap">
+          {onSaveNotes && (
+            <div className="rounded-xl border border-[#e8c96a] bg-[#fff8e1] p-4">
+              <button
+                type="button"
+                onClick={() => setNotesOpen((open) => !open)}
+                className="flex w-full items-center justify-between gap-3 text-left"
+              >
+                <span className="flex min-w-0 items-center gap-2 font-bold text-[#8b6f6f]">
+                  <PencilSquareIcon className="h-5 w-5 shrink-0" />
+                  <span className="truncate">
+                    {notes.trim()
+                      ? "Note sur cette cliente"
+                      : "Ajouter une note sur cette cliente"}
+                  </span>
+                </span>
+                <span className="shrink-0 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-[#8b6f6f]">
+                  {notesOpen ? "Fermer" : notes.trim() ? "Voir" : "Ouvrir"}
+                </span>
+              </button>
+              {!notesOpen && notes.trim() && (
+                <p className="mt-2 line-clamp-2 text-sm text-gray-600">
+                  {notes}
+                </p>
+              )}
+              {notesOpen && (
+                <div className="mt-3">
+                  <p className="mb-3 text-xs text-gray-600">
+                    Après enregistrement, la note s’affiche sur la card dans
+                    l’agenda (non envoyée à la cliente).
+                  </p>
+                  <textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    rows={3}
+                    maxLength={2000}
+                    placeholder="Ex. : préfère musique douce, allergie, à rappeler…"
+                    className="w-full rounded-xl border border-[#e8c96a] bg-white px-3 py-2.5 text-sm text-gray-700 outline-none focus:ring-2 focus:ring-[#f0cfcf]"
+                  />
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-xs text-gray-400">
+                      {notes.length}/2000
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSaveNotes}
+                      disabled={!notesDirty || isSavingNotes}
+                      className="rounded-xl bg-[#8b6f6f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7a5f5f] disabled:opacity-50"
+                    >
+                      {isSavingNotes ? "Enregistrement…" : "Enregistrer la note"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:justify-end sm:gap-3">
             {onUpdateStatus && !appointment.carteCadeaux && (
               <>
                 {appointment.status !== "cancelled" &&
@@ -598,14 +656,34 @@ function AppointmentModal({
                           onUpdateStatus(appointment._id, "completed");
                         }
                       }}
-                      className="flex items-center gap-2 px-6 py-3 bg-blue-500 text-white rounded-xl font-semibold hover:bg-blue-600 transition-colors"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 py-3 font-semibold text-white transition-colors hover:bg-blue-600 sm:w-auto sm:px-6"
                     >
                       <ClipboardDocumentCheckIcon className="w-5 h-5" />
                       Séance effectuée
                     </button>
                   )}
+                {appointment.status !== "completed" &&
+                  appointment.status !== "no_show" && (
+                    <button
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            appointment.status === "cancelled"
+                              ? "Ce rendez-vous est marqué annulé. Le passer en non honoré ? La cliente n’est pas venue. Aucun email ne sera envoyé."
+                              : "Marquer ce rendez-vous comme non honoré ? La cliente n’est pas venue.",
+                          )
+                        ) {
+                          onUpdateStatus(appointment._id, "no_show");
+                        }
+                      }}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-3 font-semibold text-white transition-colors hover:bg-amber-700 sm:w-auto sm:px-6"
+                    >
+                      Non honoré
+                    </button>
+                  )}
                 {appointment.status !== "cancelled" &&
-                  appointment.status !== "completed" && (
+                  appointment.status !== "completed" &&
+                  appointment.status !== "no_show" && (
                     <button
                       onClick={() => {
                         if (
@@ -616,7 +694,7 @@ function AppointmentModal({
                           onUpdateStatus(appointment._id, "cancelled");
                         }
                       }}
-                      className="flex items-center gap-2 px-6 py-3 bg-orange-500 text-white rounded-xl font-semibold hover:bg-orange-600 transition-colors"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-3 font-semibold text-white transition-colors hover:bg-orange-600 sm:w-auto sm:px-6"
                     >
                       <XCircleIcon className="w-5 h-5" />
                       Annuler
@@ -634,7 +712,7 @@ function AppointmentModal({
                           onUpdateStatus(appointment._id, "pending");
                         }
                       }}
-                      className="flex items-center gap-2 px-6 py-3 bg-yellow-500 text-white rounded-xl font-semibold hover:bg-yellow-600 transition-colors"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-yellow-500 px-4 py-3 font-semibold text-white transition-colors hover:bg-yellow-600 sm:w-auto sm:px-6"
                     >
                       <ClockIcon className="w-5 h-5" />
                       Remettre en attente
@@ -645,7 +723,9 @@ function AppointmentModal({
             {onSendFollowUp &&
               isPastAppointment &&
               !appointment.carteCadeaux &&
-              !appointment.suiviEmailEnvoye && (
+              !appointment.suiviEmailEnvoye &&
+              appointment.status !== "cancelled" &&
+              appointment.status !== "no_show" && (
                 <button
                   onClick={() => {
                     if (
@@ -656,7 +736,7 @@ function AppointmentModal({
                       onSendFollowUp(appointment._id);
                     }
                   }}
-                  className="flex items-center gap-2 px-6 py-3 bg-taupe text-white rounded-xl font-semibold hover:bg-ink transition-colors"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-taupe px-4 py-3 font-semibold text-white transition-colors hover:bg-ink sm:w-auto sm:px-6"
                 >
                   <ChatBubbleLeftRightIcon className="w-5 h-5" />
                   Envoyer suivi
@@ -673,7 +753,7 @@ function AppointmentModal({
                     onDelete(appointment._id);
                   }
                 }}
-                className="flex items-center gap-2 px-6 py-3 bg-red-500 text-white rounded-xl font-semibold hover:bg-red-600 transition-colors"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-500 px-4 py-3 font-semibold text-white transition-colors hover:bg-red-600 sm:w-auto sm:px-6"
               >
                 <TrashIcon className="w-5 h-5" />
                 Supprimer
@@ -681,7 +761,7 @@ function AppointmentModal({
             )}
             <button
               onClick={handleClose}
-              className="px-6 py-3 bg-[#8b6f6f] text-white rounded-xl font-semibold hover:bg-[#7a5f5f] transition-colors"
+              className="w-full rounded-xl bg-[#8b6f6f] px-4 py-3 font-semibold text-white transition-colors hover:bg-[#7a5f5f] sm:w-auto sm:px-6"
             >
               Fermer
             </button>

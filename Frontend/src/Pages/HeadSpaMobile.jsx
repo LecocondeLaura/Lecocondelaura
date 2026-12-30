@@ -9,10 +9,9 @@ import {
   ArrowDownTrayIcon,
 } from "@heroicons/react/24/outline";
 import MobileQuoteModal from "../Components/UI/MobileQuoteModal";
+import plaquettePdf from "../assets/Le-Cocon-de-Laura-Livret-A4.pdf";
 
-/** Déposer le PDF dans Frontend/public/ sous ce nom */
-const PLAQUETTE_PDF_URL = "/plaquette-head-spa-mobile.pdf";
-const PLAQUETTE_FILENAME = "Plaquette-Head-Spa-Mobile-Le-Cocon-de-Laura.pdf";
+const PLAQUETTE_FILENAME = "Le-Cocon-de-Laura-Livret-A4.pdf";
 
 const HIGHLIGHTS = [
   {
@@ -58,19 +57,19 @@ function HeadSpaMobile() {
           <div className="mx-auto mt-6 h-px w-16 bg-[#e8a8b2]/70" />
           <p className="mx-auto mt-6 max-w-2xl font-body text-base leading-relaxed text-[#6e5656]/65 sm:text-lg">
             Le Head Spa Mobile, c&apos;est l&apos;expérience du Cocon de Laura
-            qui vient à vous — Entreprises, Hôtel & Spa et EHPAD.
+            qui vient à vous Entreprises, Hôtel & Spa et EHPAD.
           </p>
         </header>
 
-        <div className="mb-12 overflow-hidden rounded-[2rem] border border-[#f0cfcf] bg-white p-8 shadow-[0_24px_60px_-28px_rgba(110,86,86,0.3)] sm:p-10">
-          <h2 className="font-display text-2xl font-medium text-[#6e5656] sm:text-3xl">
+        <div className="mb-12 overflow-hidden rounded-[2rem] border border-[#f0cfcf] bg-white p-5 shadow-[0_24px_60px_-28px_rgba(110,86,86,0.3)] sm:p-10">
+          <h2 className="font-display text-[1.35rem] font-medium leading-snug text-[#6e5656] sm:text-3xl">
             Qu&apos;est-ce que le Head Spa Mobile ?
           </h2>
           <div className="mt-5 space-y-4 font-body text-base leading-relaxed text-[#6e5656]/70">
             <p>
               Laura apporte son expertise et son matériel professionnel pour
               vous offrir un soin Head Spa japonais hors du salon. Même douceur,
-              mêmes gestes inspirés du rituel japonais — dans le lieu que vous
+              mêmes gestes inspirés du rituel japonais dans le lieu que vous
               choisissez.
             </p>
           </div>
@@ -91,7 +90,7 @@ function HeadSpaMobile() {
           </ul>
         </div>
 
-        <div className="mb-14 grid grid-cols-1 gap-5 sm:grid-cols-3">
+        <div className="mb-14 grid grid-cols-1 gap-5 md:grid-cols-3">
           {HIGHLIGHTS.map(({ icon: Icon, title, text }) => (
             <div
               key={title}
@@ -112,7 +111,7 @@ function HeadSpaMobile() {
 
         {/* Téléchargement plaquette */}
         <div className="mb-14 overflow-hidden rounded-[2rem] border border-[#f0cfcf] bg-white px-8 py-10 shadow-[0_20px_50px_-28px_rgba(110,86,86,0.28)] sm:px-10 sm:py-12">
-          <div className="flex flex-col items-center gap-8 text-center sm:flex-row sm:items-center sm:text-left">
+          <div className="flex flex-col items-center gap-8 text-center lg:flex-row lg:items-center lg:text-left">
             <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#f0cfcf]/55 text-[#c97886]">
               <DocumentTextIcon className="h-8 w-8" />
             </span>
@@ -124,16 +123,16 @@ function HeadSpaMobile() {
                 Télécharger la plaquette
               </h2>
               <p className="mt-2 font-body text-sm leading-relaxed text-[#6e5656]/65 sm:text-base">
-                Découvrez l&apos;offre Head Spa Mobile en détail — formules,
+                Découvrez l&apos;offre Head Spa Mobile en détail formules,
                 interventions hors salon et informations pratiques.
               </p>
             </div>
             <a
-              href={PLAQUETTE_PDF_URL}
+              href={plaquettePdf}
               download={PLAQUETTE_FILENAME}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#6e5656] px-7 py-3.5 font-body text-sm font-semibold tracking-wide text-white transition hover:bg-[#5a4343]"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#6e5656] px-7 py-3.5 font-body text-sm font-semibold tracking-wide text-white transition hover:bg-[#5a4343] sm:w-auto"
             >
               <ArrowDownTrayIcon className="h-5 w-5" />
               Télécharger le PDF
@@ -142,11 +141,11 @@ function HeadSpaMobile() {
         </div>
 
         <div className="rounded-[2rem] bg-gradient-to-br from-[#6e5656] via-[#5a4343] to-[#c97886]/80 px-8 py-10 text-center text-white shadow-xl sm:px-12 sm:py-12">
-          <h2 className="font-display text-2xl font-medium sm:text-3xl">
+          <h2 className="font-display text-[1.35rem] font-medium leading-snug sm:text-3xl">
             Envie d&apos;un Head Spa chez vous ?
           </h2>
           <p className="mx-auto mt-3 max-w-md font-body text-sm text-white/75 sm:text-base">
-            Décrivez votre projet — Laura vous répond avec un devis adapté.
+            Décrivez votre projet Laura vous répond avec un devis adapté.
           </p>
           <button
             type="button"

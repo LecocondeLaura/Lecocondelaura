@@ -6,16 +6,6 @@ import {
   CheckCircleIcon,
   XCircleIcon,
 } from "@heroicons/react/24/outline";
-import {
-  ALL_SLOT_TIMES,
-  MORNING_SLOTS,
-  AFTERNOON_SLOTS,
-} from "../../utils/appointmentSlots.js";
-
-const ALL_CAL_SLOTS = ALL_SLOT_TIMES;
-const CAL_MORNING = MORNING_SLOTS;
-const CAL_AFTERNOON = AFTERNOON_SLOTS;
-
 const MONTH_NAMES = [
   "Janvier",
   "Février",
@@ -51,77 +41,62 @@ function getClosuresForCalendarDay(year, month, day, closuresList) {
   );
 }
 
-function getBlockedSlotsForCalendarDay(year, month, day, closuresList) {
-  const dayClosures = getClosuresForCalendarDay(year, month, day, closuresList);
-  const blocked = new Set();
-  dayClosures.forEach((c) => {
-    const scope = c.timeScope || "full";
-    if (scope === "morning") CAL_MORNING.forEach((t) => blocked.add(t));
-    else if (scope === "afternoon") CAL_AFTERNOON.forEach((t) => blocked.add(t));
-    else if (scope === "custom" && Array.isArray(c.blockedSlots))
-      c.blockedSlots
-        .filter((t) => ALL_CAL_SLOTS.includes(t))
-        .forEach((t) => blocked.add(t));
-    else if (scope === "full") ALL_CAL_SLOTS.forEach((t) => blocked.add(t));
-  });
-  return blocked;
+function availabilityBadge(openDay) {
+  if (!openDay) return "Fermé";
+  if (openDay.timeScope === "morning") return "Matin";
+  if (openDay.timeScope === "afternoon") return "Ap.-midi";
+  if (openDay.timeScope === "custom") return "Partiel";
+  return "Ouvert";
 }
 
-function buildDayMeta(year, month, day, appointmentsByDate, closures) {
+function buildDayMeta(
+  year,
+  month,
+  day,
+  appointmentsByDate,
+  closures,
+  openByDate,
+) {
   const dateKey = dateKeyFromParts(year, month, day);
   const dayAppointments = [...(appointmentsByDate[dateKey] || [])].sort((a, b) =>
     (a.heure || "").localeCompare(b.heure || ""),
   );
   const dayClosures = getClosuresForCalendarDay(year, month, day, closures);
   const hsmClosures = dayClosures.filter((c) => c.kind === "head_spa_mobile");
-  const otherClosures = dayClosures.filter((c) => c.kind !== "head_spa_mobile");
-  const blockedSlots = getBlockedSlotsForCalendarDay(year, month, day, closures);
-  const allDayBlocked = ALL_CAL_SLOTS.every((t) => blockedSlots.has(t));
-  const partialBlocked = blockedSlots.size > 0 && !allDayBlocked;
   const isHsmDay = hsmClosures.length > 0;
-  const isOtherClosureDay = otherClosures.length > 0 && !isHsmDay;
+  const openDay = openByDate.get(dateKey) || null;
+  const isOpenDay = Boolean(openDay);
+  const isClosedDay = !isOpenDay;
+  const partialOpen =
+    isOpenDay && openDay.timeScope && openDay.timeScope !== "full";
 
-  let closureBadge = null;
-  if (isHsmDay) closureBadge = "Mobile";
-  else if (allDayBlocked) closureBadge = "Fermé";
-  else if (partialBlocked) {
-    const mTaken = CAL_MORNING.every((t) => blockedSlots.has(t));
-    const aTaken = CAL_AFTERNOON.every((t) => blockedSlots.has(t));
-    if (mTaken && !aTaken) closureBadge = "Matin";
-    else if (aTaken && !mTaken) closureBadge = "Ap.-midi";
-    else closureBadge = "Partiel";
-  }
+  let statusBadge = null;
+  if (isHsmDay) statusBadge = "Mobile";
+  else statusBadge = availabilityBadge(openDay);
 
   return {
     dateKey,
     dayAppointments,
     hsmClosures,
-    allDayBlocked,
-    partialBlocked,
     isHsmDay,
-    isOtherClosureDay,
-    closureBadge,
+    isOpenDay,
+    isClosedDay,
+    partialOpen,
+    statusBadge,
   };
 }
 
-function cellTone({
-  isHsmDay,
-  isOtherClosureDay,
-  allDayBlocked,
-  partialBlocked,
-  today,
-}) {
+function cellTone({ isHsmDay, isOpenDay, today }) {
   if (isHsmDay) return "border-[#2a9d8f]/50 bg-[#2a9d8f]/15";
-  if (isOtherClosureDay && allDayBlocked)
-    return "border-gray-300 bg-gray-200 opacity-80";
-  if (partialBlocked && !isHsmDay) return "border-amber-200 bg-amber-50/80";
-  if (today) return "border-[#8b6f6f] bg-[#f0cfcf]/20";
-  return "border-gray-200 bg-gray-50 hover:border-[#f0cfcf]";
+  if (isOpenDay) return "border-[#b5c0a4] bg-[#c3cdb4]";
+  if (today) return "border-[#8b6f6f] bg-gray-100";
+  return "border-gray-200 bg-gray-100";
 }
 
 function AppointmentCard({ apt, onAppointmentClick, spacious = false }) {
   const cancelled = apt.status === "cancelled";
   const completed = apt.status === "completed";
+  const noShow = apt.status === "no_show";
   const noteText = String(apt.notes || "").trim();
 
   return (
@@ -133,20 +108,22 @@ function AppointmentCard({ apt, onAppointmentClick, spacious = false }) {
       } ${
         cancelled
           ? "bg-gray-500 text-white hover:bg-gray-600"
-          : "bg-[#8b6f6f] text-white hover:bg-[#7a5f5f]"
+          : noShow
+            ? "bg-[#9a6b4f] text-white hover:bg-[#875c43]"
+            : "bg-[#8b6f6f] text-white hover:bg-[#7a5f5f]"
       }`}
       aria-label={`${apt.heure}, ${apt.prenom} ${apt.nom}${
         apt.service ? `, ${apt.service}` : ""
       }${noteText ? `, note : ${noteText}` : ""}${
         completed ? ", effectué" : ""
-      }${cancelled ? ", annulé" : ""}`}
+      }${cancelled ? ", annulé" : ""}${noShow ? ", non honoré" : ""}`}
     >
       <div
-        className={`flex items-center gap-1.5 font-bold ${
+        className={`flex flex-wrap items-center gap-1.5 font-bold ${
           spacious ? "text-base" : "text-xs"
         }`}
       >
-        <ClockIcon className={spacious ? "h-4 w-4" : "h-3.5 w-3.5"} />
+        <ClockIcon className={`shrink-0 ${spacious ? "h-4 w-4" : "h-3.5 w-3.5"}`} />
         <span>{apt.heure}</span>
         {noteText && (
           <span
@@ -167,6 +144,11 @@ function AppointmentCard({ apt, onAppointmentClick, spacious = false }) {
             className="h-4 w-4 flex-shrink-0 text-rose-200"
             aria-hidden
           />
+        )}
+        {noShow && (
+          <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+            Non honoré
+          </span>
         )}
       </div>
       <div
@@ -198,7 +180,12 @@ function AppointmentCard({ apt, onAppointmentClick, spacious = false }) {
   );
 }
 
-function Calendar({ appointments = [], closures = [], onAppointmentClick }) {
+function Calendar({
+  appointments = [],
+  closures = [],
+  openDays = [],
+  onAppointmentClick,
+}) {
   const now = new Date();
   const [currentDate, setCurrentDate] = useState(now);
   const [selectedDay, setSelectedDay] = useState(now.getDate());
@@ -254,12 +241,16 @@ function Calendar({ appointments = [], closures = [], onAppointmentClick }) {
     return aptYear === year && aptMonth === month + 1;
   }).length;
 
+  const openByDate = new Map();
+  openDays.forEach((d) => openByDate.set(d.date, d));
+
   const selectedMeta = buildDayMeta(
     year,
     month,
     safeSelectedDay,
     appointmentsByDate,
     closures,
+    openByDate,
   );
   const selectedLabel = new Date(year, month, safeSelectedDay).toLocaleDateString(
     "fr-FR",
@@ -335,6 +326,7 @@ function Calendar({ appointments = [], closures = [], onAppointmentClick }) {
               day,
               appointmentsByDate,
               closures,
+              openByDate,
             );
             const selected = day === safeSelectedDay;
             const today = isToday(day);
@@ -348,16 +340,18 @@ function Calendar({ appointments = [], closures = [], onAppointmentClick }) {
                 aria-current={today ? "date" : undefined}
                 aria-label={`${day} ${MONTH_NAMES[month]}${
                   count ? `, ${count} rendez-vous` : ""
-                }${meta.closureBadge ? `, ${meta.closureBadge}` : ""}`}
+                }${meta.statusBadge ? `, ${meta.statusBadge}` : ""}`}
                 onClick={() => setSelectedDay(day)}
                 className={`flex min-h-11 flex-col items-center justify-center rounded-xl border text-sm font-bold ${
                   selected
                     ? "border-[#8b6f6f] bg-[#8b6f6f] text-white"
-                    : today
-                      ? "border-[#8b6f6f] bg-[#f0cfcf]/40 text-[#8b6f6f]"
-                      : meta.isHsmDay
-                        ? "border-[#2a9d8f]/40 bg-[#2a9d8f]/15 text-[#1d6f64]"
-                        : "border-transparent text-gray-700"
+                    : meta.isHsmDay
+                      ? "border-[#2a9d8f]/40 bg-[#2a9d8f]/15 text-[#1d6f64]"
+                      : meta.isOpenDay
+                        ? "border-[#b5c0a4] bg-[#c3cdb4] text-[#3f4a36]"
+                        : today
+                          ? "border-[#8b6f6f] bg-gray-100 text-gray-600"
+                          : "border-transparent bg-gray-100 text-gray-500"
                 }`}
               >
                 {day}
@@ -397,19 +391,21 @@ function Calendar({ appointments = [], closures = [], onAppointmentClick }) {
             </button>
           </div>
 
-          {selectedMeta.closureBadge && (
+          {selectedMeta.statusBadge && (
             <p
               className={`mb-3 rounded-xl px-3 py-2 text-sm font-semibold ${
                 selectedMeta.isHsmDay
                   ? "bg-[#2a9d8f]/15 text-[#1d6f64]"
-                  : selectedMeta.allDayBlocked
-                    ? "bg-gray-200 text-gray-600"
-                    : "bg-amber-100 text-amber-900"
+                  : selectedMeta.isOpenDay
+                    ? "bg-[#c3cdb4] text-[#3f4a36]"
+                    : "bg-gray-200 text-gray-600"
               }`}
             >
               {selectedMeta.isHsmDay
                 ? selectedMeta.hsmClosures[0]?.label || "Head Spa Mobile"
-                : selectedMeta.closureBadge}
+                : selectedMeta.isOpenDay
+                  ? `Ouvert aux clientes · ${selectedMeta.statusBadge}`
+                  : "Fermé aux réservations en ligne"}
             </p>
           )}
 
@@ -464,6 +460,7 @@ function Calendar({ appointments = [], closures = [], onAppointmentClick }) {
                 day,
                 appointmentsByDate,
                 closures,
+                openByDate,
               );
               const today = isToday(day);
 
@@ -479,26 +476,26 @@ function Calendar({ appointments = [], closures = [], onAppointmentClick }) {
                       className={`text-base font-bold ${
                         meta.isHsmDay
                           ? "text-[#1d6f64]"
-                          : meta.allDayBlocked || meta.partialBlocked
-                            ? "text-gray-600"
+                          : meta.isOpenDay
+                            ? "text-[#3f4a36]"
                             : today
                               ? "text-[#8b6f6f]"
-                              : "text-gray-700"
+                              : "text-gray-500"
                       }`}
                     >
                       {day}
                     </span>
-                    {meta.closureBadge && (
+                    {meta.statusBadge && (
                       <span
                         className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                           meta.isHsmDay
                             ? "bg-[#2a9d8f] text-white"
-                            : meta.allDayBlocked
-                              ? "bg-gray-300 text-gray-600"
-                              : "bg-amber-200 text-amber-900"
+                            : meta.isOpenDay
+                              ? "bg-[#3f4a36] text-white"
+                              : "bg-gray-300 text-gray-600"
                         }`}
                       >
-                        {meta.closureBadge}
+                        {meta.statusBadge}
                       </span>
                     )}
                   </div>
@@ -533,6 +530,14 @@ function Calendar({ appointments = [], closures = [], onAppointmentClick }) {
             <span className="font-medium text-gray-600">
               {appointmentsThisMonthCount} rendez-vous salon
             </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="h-3 w-3 rounded-full bg-[#c3cdb4]" />
+            <span className="font-medium text-gray-600">Ouvert aux clientes</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="h-3 w-3 rounded-full bg-gray-300" />
+            <span className="font-medium text-gray-600">Fermé</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="h-3 w-3 rounded-full bg-[#2a9d8f]" />

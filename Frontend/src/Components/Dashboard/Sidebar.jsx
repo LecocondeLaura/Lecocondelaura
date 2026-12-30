@@ -5,12 +5,11 @@ import {
   UserGroupIcon,
   GiftIcon,
   CalendarIcon,
-  CalendarDaysIcon,
+  ClockIcon,
   ArrowLeftOnRectangleIcon,
   XMarkIcon,
   BanknotesIcon,
   TruckIcon,
-  CameraIcon,
   StarIcon,
   TagIcon,
 } from "@heroicons/react/24/outline";
@@ -38,9 +37,9 @@ const MENU_SECTIONS = [
         notificationKey: "appointments",
       },
       {
-        name: "Congés",
-        path: "/dashboard/conges",
-        icon: CalendarDaysIcon,
+        name: "Disponibilités",
+        path: "/dashboard/disponibilites",
+        icon: ClockIcon,
         notificationKey: null,
       },
       {
@@ -67,7 +66,7 @@ const MENU_SECTIONS = [
         notificationKey: "mobileQuotes",
       },
       {
-        name: "Message clientes",
+        name: "Promotions",
         path: "/dashboard/promotions",
         icon: TagIcon,
         notificationKey: null,
@@ -83,12 +82,6 @@ const MENU_SECTIONS = [
   {
     title: "Site web",
     items: [
-      {
-        name: "Instagram",
-        path: "/dashboard/instagram",
-        icon: CameraIcon,
-        notificationKey: null,
-      },
       {
         name: "Avis Google",
         path: "/dashboard/avis-google",

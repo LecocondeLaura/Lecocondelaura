@@ -50,9 +50,18 @@ function LandingPage() {
             radial-gradient(ellipse 100% 70% at 50% 0%, #fff9f8 0%, transparent 55%),
             radial-gradient(ellipse 55% 45% at 0% 60%, rgba(248,213,218,0.45) 0%, transparent 55%),
             radial-gradient(ellipse 55% 45% at 100% 55%, rgba(232,168,178,0.3) 0%, transparent 55%),
-            linear-gradient(180deg, #fdf8f6 0%, #f5ebe8 55%, #efe4e0 100%)
+            linear-gradient(180deg, #fdf8f6 0%, #f5ebe8 55%, #f3e8e4 82%, #f6eeeb 100%)
           `,
         }}
+      />
+
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-28 sm:h-36"
+        style={{
+          background:
+            "linear-gradient(180deg, transparent 0%, rgba(246,238,235,0.55) 45%, #f6eeeb 100%)",
+        }}
+        aria-hidden
       />
 
       <div
@@ -110,18 +119,24 @@ function LandingPage() {
           </a>
         )}
 
-        <div className="hero-fade-up hero-fade-up-delay-3 mt-8 flex w-full max-w-sm flex-col items-stretch gap-3 sm:mt-12 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-5">
+        <div className="hero-fade-up hero-fade-up-delay-3 mt-8 flex w-full max-w-sm flex-col items-stretch gap-3 sm:mt-12 md:max-w-3xl md:flex-row md:flex-wrap md:items-center md:justify-center md:gap-4">
           <Link
             to="/contact"
-            className="inline-flex items-center justify-center rounded-full bg-[#6e5656] px-8 py-3.5 font-body text-sm font-medium tracking-[0.1em] text-white shadow-[0_16px_40px_-12px_rgba(110,86,86,0.55)] transition-colors hover:bg-[#5a4343] sm:min-w-[200px] sm:px-10 sm:py-4"
+            className="inline-flex w-full items-center justify-center rounded-full bg-[#6e5656] px-8 py-3.5 font-body text-sm font-medium tracking-[0.08em] text-white shadow-[0_16px_40px_-12px_rgba(110,86,86,0.55)] transition-colors hover:bg-[#5a4343] md:w-auto md:min-w-[190px] md:px-8 md:py-4"
           >
             Réserver un soin
           </Link>
           <Link
             to="/services"
-            className="inline-flex items-center justify-center rounded-full border border-[#6e5656]/25 bg-white/50 px-8 py-3.5 font-body text-sm font-medium tracking-[0.1em] text-[#6e5656] backdrop-blur-sm transition-colors hover:border-[#c97886] hover:bg-white/80 sm:min-w-[200px] sm:px-10 sm:py-4"
+            className="inline-flex w-full items-center justify-center rounded-full border border-[#6e5656]/25 bg-white/50 px-8 py-3.5 font-body text-sm font-medium tracking-[0.08em] text-[#6e5656] backdrop-blur-sm transition-colors hover:border-[#c97886] hover:bg-white/80 md:w-auto md:min-w-[190px] md:px-8 md:py-4"
           >
             Découvrir les soins
+          </Link>
+          <Link
+            to="/carte-cadeau"
+            className="inline-flex w-full items-center justify-center rounded-full border border-[#c97886]/40 bg-white/70 px-8 py-3.5 font-body text-sm font-medium tracking-[0.08em] text-[#6e5656] backdrop-blur-sm transition-colors hover:bg-white md:w-auto md:min-w-[190px] md:px-8 md:py-4"
+          >
+            Offrir une carte cadeau
           </Link>
         </div>
       </div>

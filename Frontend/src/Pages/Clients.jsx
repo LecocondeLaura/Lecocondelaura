@@ -10,6 +10,9 @@ import {
   SparklesIcon,
   XCircleIcon,
   TrashIcon,
+  MagnifyingGlassIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
 } from "@heroicons/react/24/outline";
 import DashboardLayout from "../Components/Dashboard/DashboardLayout";
 import API_BASE_URL from "../config/api.config.js";
@@ -23,6 +26,9 @@ function Clients() {
   const [clientSoinsModal, setClientSoinsModal] = useState(null);
   const { showSuccess, showError } = useToast();
   const [searchTerm, setSearchTerm] = useState("");
+  const [letterFilter, setLetterFilter] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 6;
 
   const [editForm, setEditForm] = useState({
     allergies: "",
@@ -52,6 +58,22 @@ function Clients() {
       setIsLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!clientSoinsModal && !isEditing) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      if (clientSoinsModal) setClientSoinsModal(null);
+      else handleCancel();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [clientSoinsModal, isEditing]);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -182,6 +204,7 @@ function Clients() {
     if (!appointments || appointments.length === 0) return [];
     const countByService = {};
     appointments.forEach((apt) => {
+      if (apt.status === "cancelled" || apt.status === "no_show") return;
       if (apt.carteCadeaux) {
         const label = "Carte cadeaux";
         countByService[label] = (countByService[label] || 0) + 1;
@@ -193,6 +216,59 @@ function Clients() {
       service,
       count,
     }));
+  };
+
+  const updateAppointmentStatus = async (appointmentId, status) => {
+    const token = localStorage.getItem("token");
+    const response = await fetch(
+      `${API_BASE_URL}/appointments/${appointmentId}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
+      },
+    );
+    const data = await response.json();
+    if (!data.success) {
+      throw new Error(data.message || "Impossible de mettre à jour le rendez-vous");
+    }
+    return data.data;
+  };
+
+  const markAppointmentNoShow = async (apt) => {
+    if (!apt?._id) return;
+    const nextStatus = apt.status === "no_show" ? "pending" : "no_show";
+    const confirmed = window.confirm(
+      nextStatus === "no_show"
+        ? apt.status === "cancelled"
+          ? "Ce rendez-vous est marqué annulé. Le passer en non honoré ? Aucun email ne sera envoyé."
+          : "Marquer ce rendez-vous comme non honoré ?"
+        : "Retirer l’indication « non honoré » ?",
+    );
+    if (!confirmed) return;
+    try {
+      const updated = await updateAppointmentStatus(apt._id, nextStatus);
+      showSuccess(
+        nextStatus === "no_show"
+          ? "Rendez-vous marqué comme non honoré"
+          : "Indication retirée",
+      );
+      await loadClients();
+      setClientSoinsModal((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          appointments: (prev.appointments || []).map((item) =>
+            item._id === apt._id ? { ...item, status: updated.status } : item,
+          ),
+        };
+      });
+    } catch (error) {
+      showError(error.message || "Impossible de mettre à jour le rendez-vous");
+    }
   };
 
   const formatDate = (dateString) => {
@@ -215,168 +291,385 @@ function Clients() {
     return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
   };
 
+  const getStatusMeta = (status) => {
+    if (status === "completed") {
+      return { label: "Effectué", className: "bg-blue-100 text-blue-800" };
+    }
+    if (status === "cancelled") {
+      return { label: "Annulé", className: "bg-red-100 text-red-800" };
+    }
+    if (status === "no_show") {
+      return { label: "Non honoré", className: "bg-amber-100 text-amber-900" };
+    }
+    if (status === "confirmed") {
+      return { label: "Confirmé", className: "bg-emerald-100 text-emerald-800" };
+    }
+    return { label: "En attente", className: "bg-gray-200 text-gray-700" };
+  };
+
+  const clientInitials = (client) => {
+    const first = String(client?.prenom || "").trim().charAt(0);
+    const last = String(client?.nom || "").trim().charAt(0);
+    return `${first}${last}`.toUpperCase() || "?";
+  };
+
+  const normalizeText = (value) =>
+    String(value || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+  const clientLetter = (client) => {
+    const lastName = (client.nom || "").trim();
+    const firstLetter =
+      lastName.length > 0 ? lastName.charAt(0).toUpperCase() : "#";
+    const normalizedLetter = firstLetter
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    return /[A-Z]/.test(normalizedLetter) ? normalizedLetter : "#";
+  };
+
   const filteredClients = clients.filter((client) => {
-    const searchLower = searchTerm.toLowerCase();
-    const fullName = `${client.prenom} ${client.nom}`.toLowerCase();
-    const email = (client.email || "").toLowerCase();
-    return fullName.includes(searchLower) || email.includes(searchLower);
+    const search = normalizeText(searchTerm).trim();
+    if (!search) return true;
+    const fullName = normalizeText(`${client.prenom} ${client.nom}`);
+    const reverseName = normalizeText(`${client.nom} ${client.prenom}`);
+    const email = normalizeText(client.email);
+    const phone = String(client.telephone || "").replace(/\s/g, "");
+    const searchDigits = searchTerm.replace(/\s/g, "");
+    return (
+      fullName.includes(search) ||
+      reverseName.includes(search) ||
+      email.includes(search) ||
+      (searchDigits && phone.includes(searchDigits))
+    );
   });
 
-  // Organiser les clients par nom de famille (répertoire)
+  const availableLetters = [
+    ...new Set(filteredClients.map((client) => clientLetter(client))),
+  ].sort();
+
+  const letterFilteredClients = letterFilter
+    ? filteredClients.filter((client) => clientLetter(client) === letterFilter)
+    : filteredClients;
+
+  const sortedClients = [...letterFilteredClients].sort((a, b) => {
+    const lastNameA = (a.nom || "").toLowerCase();
+    const lastNameB = (b.nom || "").toLowerCase();
+    if (lastNameA !== lastNameB) {
+      return lastNameA.localeCompare(lastNameB, "fr");
+    }
+    return (a.prenom || "")
+      .toLowerCase()
+      .localeCompare((b.prenom || "").toLowerCase(), "fr");
+  });
+
+  const totalPages = Math.max(1, Math.ceil(sortedClients.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedClients = sortedClients.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  );
+
   const organizeClientsByLastName = (clientsList) => {
-    // Trier par nom de famille, puis par prénom
-    const sorted = [...clientsList].sort((a, b) => {
-      const lastNameA = (a.nom || "").toLowerCase();
-      const lastNameB = (b.nom || "").toLowerCase();
-      if (lastNameA !== lastNameB) {
-        return lastNameA.localeCompare(lastNameB, "fr");
-      }
-      const firstNameA = (a.prenom || "").toLowerCase();
-      const firstNameB = (b.prenom || "").toLowerCase();
-      return firstNameA.localeCompare(firstNameB, "fr");
-    });
-
-    // Grouper par première lettre du nom de famille
     const grouped = {};
-    sorted.forEach((client) => {
-      const lastName = (client.nom || "").trim();
-      const firstLetter =
-        lastName.length > 0 ? lastName.charAt(0).toUpperCase() : "#";
-
-      // Normaliser les lettres accentuées
-      const normalizedLetter = firstLetter
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
-      const letter = /[A-Z]/.test(normalizedLetter) ? normalizedLetter : "#";
-
-      if (!grouped[letter]) {
-        grouped[letter] = [];
-      }
+    clientsList.forEach((client) => {
+      const letter = clientLetter(client);
+      if (!grouped[letter]) grouped[letter] = [];
       grouped[letter].push(client);
     });
-
     return grouped;
   };
 
-  // Organiser les clients par nom de famille (répertoire)
   const clientsByLetter =
-    filteredClients.length > 0
-      ? organizeClientsByLastName(filteredClients)
+    paginatedClients.length > 0
+      ? organizeClientsByLastName(paginatedClients)
       : {};
   const letters = Object.keys(clientsByLetter).sort();
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, letterFilter]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [safePage, searchTerm, letterFilter]);
 
   return (
     <DashboardLayout>
       {/* Modal Soins du client */}
       {clientSoinsModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="bg-gradient-to-br from-[#f0cfcf] to-[#e0bfbf] p-6 flex items-center justify-between sticky top-0">
-              <h3 className="text-xl font-black text-white flex items-center gap-2">
-                <SparklesIcon className="w-6 h-6" />
-                Soins de {clientSoinsModal.prenom} {clientSoinsModal.nom}
-              </h3>
-              <button
-                onClick={() => setClientSoinsModal(null)}
-                className="p-2 rounded-lg bg-white/20 hover:bg-white/30 transition-colors text-white"
-                aria-label="Fermer"
-              >
-                <XMarkIcon className="w-5 h-5" />
-              </button>
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2f2826]/55 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setClientSoinsModal(null)}
+        >
+          <div
+            className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[2rem] bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-[2rem]"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="client-soins-title"
+          >
+            <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#f0cfcf] via-[#e8b8be] to-[#c97886] px-5 py-4 sm:px-7 sm:py-6">
+              <div
+                className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/20"
+                aria-hidden
+              />
+              <div className="relative flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-sm font-black text-white">
+                    {clientInitials(clientSoinsModal)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/80">
+                      <SparklesIcon className="h-3.5 w-3.5 shrink-0" />
+                      Fiche cliente
+                    </p>
+                    <h3
+                      id="client-soins-title"
+                      className="mt-1 break-words text-xl font-black leading-tight text-white sm:text-2xl"
+                    >
+                      Soins de {clientSoinsModal.prenom} {clientSoinsModal.nom}
+                    </h3>
+                    {(clientSoinsModal.appointments || []).some(
+                      (apt) => apt.status === "no_show",
+                    ) && (
+                      <p className="mt-1.5 text-xs font-semibold text-white/95 sm:text-sm">
+                        Non honoré
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setClientSoinsModal(null)}
+                  className="shrink-0 rounded-xl bg-white/20 p-2 text-white transition hover:bg-white/30"
+                  aria-label="Fermer"
+                >
+                  <XMarkIcon className="h-5 w-5 sm:h-6 sm:w-6" />
+                </button>
+              </div>
             </div>
-            <div className="p-6 space-y-6">
-              {clientSoinsModal.appointments && clientSoinsModal.appointments.length > 0 ? (
-                <>
-                  {/* Récapitulatif des soins */}
-                  {getSoinsSummary(clientSoinsModal.appointments).length > 0 && (
-                    <div className="bg-[#fcebeb] rounded-xl p-4">
-                      <p className="text-sm font-bold text-[#8b6f6f] mb-2">Soins choisis</p>
-                      <ul className="space-y-1">
-                        {getSoinsSummary(clientSoinsModal.appointments).map(({ service, count }) => (
-                          <li key={service} className="text-sm text-gray-700 flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-[#8b6f6f]"></span>
-                            {service}
-                            {count > 1 && (
-                              <span className="text-gray-500 text-xs">({count} fois)</span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
+
+            <div className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6">
+              <div className="grid gap-2 rounded-2xl bg-[#fff7f7] p-3 sm:grid-cols-2 sm:p-4">
+                <div className="flex min-w-0 items-start gap-2 text-sm text-gray-700">
+                  <EnvelopeIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6f6f]" />
+                  <span className="break-all">{clientSoinsModal.email}</span>
+                </div>
+                <div className="flex min-w-0 items-start gap-2 text-sm text-gray-700">
+                  <PhoneIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6f6f]" />
+                  <span>{clientSoinsModal.telephone || "Téléphone non renseigné"}</span>
+                </div>
+                <div className="flex items-center gap-2 text-sm text-gray-700">
+                  <CalendarIcon className="h-4 w-4 shrink-0 text-[#8b6f6f]" />
+                  <span>
+                    {clientSoinsModal.totalAppointments ||
+                      (clientSoinsModal.appointments || []).length}{" "}
+                    rendez-vous
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClientSoinsModal(null);
+                      handleEditClick(clientSoinsModal);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#8b6f6f] px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    <PencilIcon className="h-3.5 w-3.5" />
+                    Modifier
+                  </button>
+                  {(clientSoinsModal.allergies ||
+                    clientSoinsModal.notes ||
+                    clientSoinsModal.preferences ||
+                    clientSoinsModal.autresInfos) && (
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#8b6f6f]">
+                      Notes enregistrées
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {(clientSoinsModal.allergies ||
+                clientSoinsModal.notes ||
+                clientSoinsModal.preferences ||
+                clientSoinsModal.autresInfos) && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {clientSoinsModal.allergies && (
+                    <div className="rounded-2xl border border-red-100 bg-red-50/70 p-3">
+                      <p className="text-xs font-bold uppercase tracking-wide text-red-700">
+                        Allergies
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">
+                        {clientSoinsModal.allergies}
+                      </p>
                     </div>
                   )}
-                  {/* Liste détaillée des rendez-vous */}
+                  {clientSoinsModal.preferences && (
+                    <div className="rounded-2xl border border-[#f0cfcf] bg-[#fcebeb]/70 p-3">
+                      <p className="text-xs font-bold uppercase tracking-wide text-[#8b6f6f]">
+                        Préférences
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">
+                        {clientSoinsModal.preferences}
+                      </p>
+                    </div>
+                  )}
+                  {clientSoinsModal.notes && (
+                    <div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-3">
+                      <p className="text-xs font-bold uppercase tracking-wide text-amber-800">
+                        Notes
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">
+                        {clientSoinsModal.notes}
+                      </p>
+                    </div>
+                  )}
+                  {clientSoinsModal.autresInfos && (
+                    <div className="rounded-2xl border border-gray-200 bg-gray-50 p-3">
+                      <p className="text-xs font-bold uppercase tracking-wide text-gray-600">
+                        Autres informations
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">
+                        {clientSoinsModal.autresInfos}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {clientSoinsModal.appointments &&
+              clientSoinsModal.appointments.length > 0 ? (
+                <>
+                  {getSoinsSummary(clientSoinsModal.appointments).length > 0 && (
+                    <div className="rounded-2xl bg-[#fcebeb] p-4">
+                      <p className="mb-3 text-sm font-bold text-[#8b6f6f]">
+                        Soins choisis
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {getSoinsSummary(clientSoinsModal.appointments).map(
+                          ({ service, count }) => (
+                            <span
+                              key={service}
+                              className="inline-flex max-w-full items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm text-gray-700 shadow-sm"
+                            >
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-[#8b6f6f]" />
+                              <span className="min-w-0 break-words">{service}</span>
+                              {count > 1 && (
+                                <span className="shrink-0 text-xs text-gray-500">
+                                  {count} fois
+                                </span>
+                              )}
+                            </span>
+                          ),
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   <div>
-                    <p className="text-sm font-bold text-[#8b6f6f] mb-3">Historique des rendez-vous</p>
-                    <div className="space-y-2 max-h-80 overflow-y-auto">
-                      {clientSoinsModal.appointments.map((apt, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between gap-2 py-2 px-3 bg-gray-50 rounded-lg border border-gray-100 flex-wrap"
-                        >
-                          <div>
-                            {apt.carteCadeaux ? (
-                              <>
-                                <span className="font-medium text-gray-800">Carte cadeaux</span>
-                                {apt.service && (
-                                  <span className="text-gray-600 text-sm ml-1">({apt.service})</span>
+                    <p className="mb-3 text-sm font-bold text-[#8b6f6f]">
+                      Historique des rendez-vous
+                    </p>
+                    <div className="space-y-3">
+                      {clientSoinsModal.appointments.map((apt) => {
+                        const statusMeta = getStatusMeta(apt.status);
+                        return (
+                          <div
+                            key={apt._id || `${apt.date}-${apt.heure}-${apt.service}`}
+                            className="rounded-2xl border border-gray-100 bg-[#fffafa] p-3 sm:p-4"
+                          >
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="min-w-0">
+                                {apt.carteCadeaux ? (
+                                  <>
+                                    <p className="break-words font-semibold text-gray-800">
+                                      Carte cadeaux
+                                    </p>
+                                    {apt.service && (
+                                      <p className="mt-0.5 break-words text-sm text-gray-600">
+                                        {apt.service}
+                                      </p>
+                                    )}
+                                  </>
+                                ) : (
+                                  <p className="break-words font-semibold text-gray-800">
+                                    {apt.service}
+                                  </p>
                                 )}
-                              </>
-                            ) : (
-                              <span className="font-medium text-gray-800">{apt.service}</span>
-                            )}
-                            <p className="text-xs text-gray-500 mt-0.5">
-                              {apt.date ? formatDate(apt.date) : formatDate(apt.createdAt)}
-                              {apt.heure && ` à ${apt.heure}`}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-1.5 flex-shrink-0">
-                            {apt.carteCadeaux && (
-                              <span
-                                className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                                  apt.carteCadeauUtilisee
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : apt.carteCadeauEnvoyee
-                                    ? "bg-blue-100 text-blue-800"
-                                    : "bg-yellow-100 text-yellow-800"
-                                }`}
-                              >
-                                {apt.carteCadeauUtilisee
-                                  ? "Carte utilisée"
-                                  : apt.carteCadeauEnvoyee
-                                  ? "Carte envoyée"
-                                  : "En attente"}
-                              </span>
-                            )}
-                            {apt.status && !apt.carteCadeaux && (
-                              <span
-                                className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium ${
-                                  apt.status === "completed"
-                                    ? "bg-blue-100 text-blue-800"
-                                    : apt.status === "cancelled"
-                                    ? "bg-red-100 text-red-800"
-                                    : "bg-gray-200 text-gray-700"
-                                }`}
-                              >
-                                {apt.status === "cancelled" && (
-                                  <XCircleIcon className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                                <p className="mt-1 text-xs text-gray-500">
+                                  {apt.date
+                                    ? formatDate(apt.date)
+                                    : formatDate(apt.createdAt)}
+                                  {apt.heure && ` à ${apt.heure}`}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {apt.carteCadeaux && (
+                                  <span
+                                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                      apt.carteCadeauUtilisee
+                                        ? "bg-emerald-100 text-emerald-800"
+                                        : apt.carteCadeauEnvoyee
+                                          ? "bg-blue-100 text-blue-800"
+                                          : "bg-yellow-100 text-yellow-800"
+                                    }`}
+                                  >
+                                    {apt.carteCadeauUtilisee
+                                      ? "Carte utilisée"
+                                      : apt.carteCadeauEnvoyee
+                                        ? "Carte envoyée"
+                                        : "En attente"}
+                                  </span>
                                 )}
-                                {apt.status === "completed"
-                                  ? "Effectué"
-                                  : apt.status === "cancelled"
-                                  ? "Annulé"
-                                  : apt.status === "confirmed"
-                                  ? "Confirmé"
-                                  : "En attente"}
-                              </span>
-                            )}
+                                {apt.status && !apt.carteCadeaux && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${statusMeta.className}`}
+                                  >
+                                    {apt.status === "cancelled" && (
+                                      <XCircleIcon
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden
+                                      />
+                                    )}
+                                    {statusMeta.label}
+                                  </span>
+                                )}
+                                {!apt.carteCadeaux &&
+                                  apt._id &&
+                                  apt.status !== "completed" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => markAppointmentNoShow(apt)}
+                                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                                        apt.status === "no_show"
+                                          ? "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                                          : "bg-amber-50 text-amber-900 hover:bg-amber-100"
+                                      }`}
+                                    >
+                                      {apt.status === "no_show"
+                                        ? "Retirer"
+                                        : "Non honoré"}
+                                    </button>
+                                  )}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 </>
               ) : (
-                <p className="text-gray-600 text-center py-8">Aucun rendez-vous pour le moment.</p>
+                <p className="py-8 text-center text-gray-600">
+                  Aucun rendez-vous pour le moment.
+                </p>
               )}
             </div>
           </div>
@@ -385,21 +678,28 @@ function Clients() {
 
       {/* Modal d'édition */}
       {isEditing && selectedClient && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="bg-gradient-to-br from-[#f0cfcf] to-[#e0bfbf] p-6 flex items-center justify-between sticky top-0">
-              <h3 className="text-2xl font-black text-white">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2f2826]/55 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={handleCancel}
+        >
+          <div
+            className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[2rem] bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#f0cfcf] via-[#e8b8be] to-[#c97886] p-4 sm:p-6">
+              <h3 className="min-w-0 text-xl font-black leading-tight text-white sm:text-2xl">
                 Modifier les informations
               </h3>
               <button
                 onClick={handleCancel}
-                className="p-2 rounded-lg bg-white/20 hover:bg-white/30 transition-colors text-white"
+                className="shrink-0 rounded-lg bg-white/20 p-2 text-white transition-colors hover:bg-white/30"
+                aria-label="Fermer"
               >
-                <XMarkIcon className="w-5 h-5" />
+                <XMarkIcon className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-6">
+            <div className="flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
               <div>
                 <h4 className="text-lg font-bold text-[#8b6f6f] mb-4">
                   {selectedClient.prenom} {selectedClient.nom}
@@ -480,17 +780,17 @@ function Clients() {
                 />
               </div>
 
-              <div className="flex gap-3 pt-4">
+              <div className="flex flex-col gap-3 pt-4 sm:flex-row">
                 <button
                   onClick={handleSave}
-                  className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-[#8b6f6f] text-white rounded-xl font-semibold hover:bg-[#7a5f5f] transition-colors"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#8b6f6f] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#7a5f5f]"
                 >
-                  <CheckIcon className="w-5 h-5" />
+                  <CheckIcon className="h-5 w-5" />
                   Enregistrer
                 </button>
                 <button
                   onClick={handleCancel}
-                  className="flex-1 px-6 py-3 bg-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-300 transition-colors"
+                  className="flex-1 rounded-xl bg-gray-200 px-6 py-3 font-semibold text-gray-700 transition-colors hover:bg-gray-300"
                 >
                   Annuler
                 </button>
@@ -511,24 +811,101 @@ function Clients() {
         </div>
 
         {/* Barre de recherche */}
-        <div className="mb-6">
-          <input
-            type="text"
-            placeholder="Rechercher un client par nom ou email..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-[#8b6f6f] focus:outline-none"
-          />
+        <div className="mb-4">
+          <div className="relative">
+            <MagnifyingGlassIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#8b6f6f]" />
+            <input
+              type="search"
+              placeholder="Rechercher un nom, un email ou un téléphone..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full rounded-xl border-2 border-gray-200 py-3 pl-12 pr-4 focus:border-[#8b6f6f] focus:outline-none"
+            />
+          </div>
         </div>
+
+        {!isLoading && clients.length > 0 && (
+          <div className="mb-6 space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setLetterFilter("")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  letterFilter === ""
+                    ? "bg-[#8b6f6f] text-white"
+                    : "bg-white text-[#8b6f6f] shadow-sm"
+                }`}
+              >
+                Tous
+              </button>
+              {availableLetters.map((letter) => (
+                <button
+                  key={letter}
+                  type="button"
+                  onClick={() =>
+                    setLetterFilter((current) =>
+                      current === letter ? "" : letter,
+                    )
+                  }
+                  className={`h-8 min-w-8 rounded-lg px-2 text-xs font-semibold ${
+                    letterFilter === letter
+                      ? "bg-[#8b6f6f] text-white"
+                      : "bg-white text-[#8b6f6f] shadow-sm"
+                  }`}
+                >
+                  {letter}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-gray-500">
+                {sortedClients.length} client
+                {sortedClients.length > 1 ? "s" : ""}
+                {searchTerm || letterFilter ? " trouvé" : ""}
+                {sortedClients.length > 1 && (searchTerm || letterFilter)
+                  ? "s"
+                  : ""}
+                {" · "}
+                page {safePage} / {totalPages}
+              </p>
+              {totalPages > 1 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCurrentPage((page) => Math.max(1, page - 1))
+                    }
+                    disabled={safePage === 1}
+                    className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#8b6f6f] disabled:opacity-40"
+                  >
+                    <ChevronLeftIcon className="h-4 w-4" />
+                    Précédent
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCurrentPage((page) => Math.min(totalPages, page + 1))
+                    }
+                    disabled={safePage === totalPages}
+                    className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#8b6f6f] disabled:opacity-40"
+                  >
+                    Suivant
+                    <ChevronRightIcon className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {isLoading ? (
           <div className="text-center py-12">
             <p className="text-gray-600">Chargement des clients...</p>
           </div>
-        ) : filteredClients.length === 0 ? (
+        ) : sortedClients.length === 0 ? (
           <div className="bg-white rounded-2xl p-12 shadow-lg border border-gray-100 text-center">
             <p className="text-gray-600 text-lg">
-              {searchTerm
+              {searchTerm || letterFilter
                 ? "Aucun client trouvé pour cette recherche"
                 : "Aucun client pour le moment"}
             </p>
@@ -548,55 +925,64 @@ function Clients() {
                     <div
                       key={client.email}
                       onClick={() => setClientSoinsModal(client)}
-                      className="bg-white rounded-xl p-5 shadow-md border border-gray-100 hover:shadow-lg transition-all duration-300 cursor-pointer"
+                      className="cursor-pointer overflow-hidden rounded-xl border border-gray-100 bg-white p-4 shadow-md transition-all duration-300 hover:shadow-lg sm:p-5"
                     >
-                      <div className="flex flex-col lg:flex-row gap-4">
+                      <div className="flex flex-col gap-4">
                         {/* Informations principales */}
                         <div className="flex-1">
-                          <div className="flex items-start justify-between mb-3">
-                            <div className="flex items-center gap-3">
-                              <div className="w-10 h-10 bg-[#8b6f6f]/10 rounded-full flex items-center justify-center flex-shrink-0">
-                                <UserIcon className="w-5 h-5 text-[#8b6f6f]" />
+                          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="flex min-w-0 items-start gap-3">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#8b6f6f]/10">
+                                <UserIcon className="h-5 w-5 text-[#8b6f6f]" />
                               </div>
-                              <div>
-                                <h3 className="text-lg font-black text-[#47403B]">
+                              <div className="min-w-0 flex-1">
+                                <h3 className="break-words text-lg font-black text-[#47403B]">
                                   <span className="font-bold">
                                     {client.nom || "Sans nom"}
                                   </span>{" "}
                                   {client.prenom}
                                 </h3>
-                                <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-gray-600">
-                                  <div className="flex items-center gap-1">
-                                    <EnvelopeIcon className="w-3.5 h-3.5" />
-                                    <span className="truncate max-w-[200px]">
+                                <div className="mt-1.5 flex flex-col gap-1.5 text-xs text-gray-600 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                                  <div className="flex min-w-0 items-start gap-1">
+                                    <EnvelopeIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                    <span className="break-all">
                                       {client.email}
                                     </span>
                                   </div>
                                   {client.telephone && (
                                     <div className="flex items-center gap-1">
-                                      <PhoneIcon className="w-3.5 h-3.5" />
+                                      <PhoneIcon className="h-3.5 w-3.5 shrink-0" />
                                       <span>{client.telephone}</span>
                                     </div>
                                   )}
-                                  <div className="flex items-center gap-1">
-                                    <CalendarIcon className="w-3.5 h-3.5" />
-                                    <span>
-                                      {client.totalAppointments || 0}{" "}
-                                      rendez-vous
-                                    </span>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex items-center gap-1">
+                                      <CalendarIcon className="h-3.5 w-3.5 shrink-0" />
+                                      <span>
+                                        {client.totalAppointments || 0}{" "}
+                                        rendez-vous
+                                      </span>
+                                    </div>
+                                    {(client.appointments || []).some(
+                                      (apt) => apt.status === "no_show",
+                                    ) && (
+                                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                                        Non honoré
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 flex-shrink-0">
+                            <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleEditClick(client);
                                 }}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#8b6f6f] text-white rounded-lg font-semibold hover:bg-[#7a5f5f] transition-colors text-xs"
+                                className="flex items-center justify-center gap-1.5 rounded-lg bg-[#8b6f6f] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#7a5f5f] sm:py-1.5"
                               >
-                                <PencilIcon className="w-3.5 h-3.5" />
+                                <PencilIcon className="h-3.5 w-3.5" />
                                 Modifier
                               </button>
                               <button
@@ -604,9 +990,9 @@ function Clients() {
                                   e.stopPropagation();
                                   handleDeleteClient(client);
                                 }}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-700 border border-red-200 rounded-lg font-semibold hover:bg-red-100 transition-colors text-xs"
+                                className="flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 sm:py-1.5"
                               >
-                                <TrashIcon className="w-3.5 h-3.5" />
+                                <TrashIcon className="h-3.5 w-3.5" />
                                 Supprimer
                               </button>
                             </div>
@@ -668,30 +1054,54 @@ function Clients() {
                                 <p className="text-xs font-semibold text-gray-500 mb-1.5">
                                   Derniers rendez-vous
                                 </p>
-                                <div className="space-y-1">
+                                <div className="space-y-2">
                                   {client.appointments
                                     .slice(0, 3)
                                     .map((apt, idx) => (
                                       <div
-                                        key={idx}
-                                        className="text-xs text-gray-600 flex items-center gap-1.5"
+                                        key={apt._id || idx}
+                                        className="flex items-start gap-2 text-xs text-gray-600"
                                       >
-                                        <span className="w-1.5 h-1.5 rounded-full bg-[#8b6f6f]"></span>
-                                        {apt.carteCadeaux ? (
-                                          <span>
-                                            Carte cadeaux -{" "}
-                                            {formatDate(apt.createdAt)}
-                                          </span>
-                                        ) : (
-                                          <span>
-                                            {apt.service} -{" "}
-                                            {formatDate(apt.date)} à {apt.heure}
-                                          </span>
-                                        )}
+                                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8b6f6f]" />
+                                        <div className="min-w-0 flex-1">
+                                          {apt.carteCadeaux ? (
+                                            <p className="break-words">
+                                              Carte cadeaux ·{" "}
+                                              {formatDate(apt.createdAt)}
+                                            </p>
+                                          ) : (
+                                            <>
+                                              <p className="break-words font-medium text-gray-700">
+                                                {apt.service}
+                                              </p>
+                                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                                <span>
+                                                  {formatDate(apt.date)} à{" "}
+                                                  {apt.heure}
+                                                </span>
+                                                {(apt.status === "no_show" ||
+                                                  apt.status ===
+                                                    "cancelled") && (
+                                                  <span
+                                                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                                      apt.status === "no_show"
+                                                        ? "bg-amber-100 text-amber-900"
+                                                        : "bg-red-100 text-red-800"
+                                                    }`}
+                                                  >
+                                                    {apt.status === "no_show"
+                                                      ? "Non honoré"
+                                                      : "Annulé"}
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </>
+                                          )}
+                                        </div>
                                       </div>
                                     ))}
                                   {client.appointments.length > 3 && (
-                                    <p className="text-xs text-gray-500 mt-1">
+                                    <p className="mt-1 text-xs text-gray-500">
                                       +{client.appointments.length - 3} autre(s)
                                     </p>
                                   )}
@@ -705,6 +1115,48 @@ function Clients() {
                 </div>
               </div>
             ))}
+            {totalPages > 1 && (
+              <div className="flex flex-col items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-lg sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  disabled={safePage === 1}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-[#8b6f6f] disabled:opacity-40"
+                >
+                  <ChevronLeftIcon className="h-4 w-4" />
+                  Précédent
+                </button>
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  {Array.from({ length: totalPages }, (_, index) => index + 1).map(
+                    (page) => (
+                      <button
+                        key={page}
+                        type="button"
+                        onClick={() => setCurrentPage(page)}
+                        className={`h-9 min-w-9 rounded-lg px-2 text-sm font-semibold ${
+                          page === safePage
+                            ? "bg-[#8b6f6f] text-white"
+                            : "bg-[#fcebeb] text-[#8b6f6f]"
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    ),
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCurrentPage((page) => Math.min(totalPages, page + 1))
+                  }
+                  disabled={safePage === totalPages}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-[#8b6f6f] disabled:opacity-40"
+                >
+                  Suivant
+                  <ChevronRightIcon className="h-4 w-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

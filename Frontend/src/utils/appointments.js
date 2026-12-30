@@ -51,6 +51,7 @@ export const getAvailableTimesForDate = async (date, allTimes, options = {}) => 
     const dateStr = new Date(date).toISOString().split("T")[0];
     const params = new URLSearchParams();
     if (options.excludeId) params.set("excludeId", options.excludeId);
+    if (options.publicBooking) params.set("public", "1");
     const qs = params.toString();
     const response = await fetch(
       `${API_BASE_URL}/appointments/available/${dateStr}${qs ? `?${qs}` : ""}`,

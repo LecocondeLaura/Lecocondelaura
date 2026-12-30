@@ -1,7 +1,10 @@
 import express from "express";
 import MobileQuote from "../models/MobileQuote.js";
 import Closure from "../models/Closure.js";
-import { authenticateToken } from "../middleware/auth.js";
+import {
+  authenticateToken,
+  getUserFromOptionalToken,
+} from "../middleware/auth.js";
 import {
   sendMobileQuoteNotification,
   sendMobileQuoteClientConfirmation,
@@ -189,22 +192,32 @@ router.post("/", async (req, res) => {
         ? String(nombrePersonnes).trim()
         : "",
       message: message ? String(message).trim() : "",
+      notesInternes: req.body.notesInternes
+        ? String(req.body.notesInternes).trim()
+        : "",
       history: [
         {
           type: "created",
-          label: "Demande reçue via le site",
+          label: getUserFromOptionalToken(req)
+            ? "Demande enregistrée depuis le dashboard"
+            : "Demande reçue via le site",
           detail: `${TYPE_LABELS[typeVal] || typeVal} · ${entrepriseVal}`,
           at: new Date(),
         },
       ],
     });
 
-    sendMobileQuoteNotification(quote).catch(() => {});
-    sendMobileQuoteClientConfirmation(quote).catch(() => {});
+    const createdByStaff = Boolean(getUserFromOptionalToken(req));
+    if (!createdByStaff) {
+      sendMobileQuoteNotification(quote).catch(() => {});
+      sendMobileQuoteClientConfirmation(quote).catch(() => {});
+    }
 
     res.status(201).json({
       success: true,
-      message: "Demande de devis envoyée",
+      message: createdByStaff
+        ? "Demande de devis enregistrée"
+        : "Demande de devis envoyée",
       data: quote,
     });
   } catch (error) {

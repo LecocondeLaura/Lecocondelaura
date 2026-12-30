@@ -16,6 +16,17 @@ import {
 
 const router = express.Router();
 
+const parsePromoDate = (value, bound) => {
+  if (!value) return null;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Date(
+      bound === "end" ? `${value}T23:59:59.999Z` : `${value}T00:00:00.000Z`,
+    );
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
 const sanitizePromo = (body = {}) => {
   const services = Array.isArray(body.services)
     ? body.services.filter((s) => BOOKING_SERVICES.includes(s))
@@ -31,8 +42,8 @@ const sanitizePromo = (body = {}) => {
     discountValue,
     services,
     applyToGiftCards: body.applyToGiftCards !== false,
-    startsAt: body.startsAt ? new Date(body.startsAt) : null,
-    endsAt: body.endsAt ? new Date(body.endsAt) : null,
+    startsAt: parsePromoDate(body.startsAt, "start"),
+    endsAt: parsePromoDate(body.endsAt, "end"),
     active: body.active !== false,
     message: String(body.message || "").trim(),
   };

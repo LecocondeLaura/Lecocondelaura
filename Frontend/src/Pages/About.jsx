@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import lauraPhoto from "../assets/Laura.jpg";
+import lauraPhoto from "../assets/Laura.png";
 import { FallingPetals } from "../Components/UI/SakuraBranches";
 
 /** Date de naissance Laura — l’âge s’incrémente automatiquement au 24 août */
@@ -123,55 +123,34 @@ function About() {
       {/* ——— Laura ——— */}
       <section className="relative mx-auto mt-16 max-w-[1200px] px-4 py-6 sm:mt-20 sm:px-6 sm:py-8 lg:px-8">
         <div className="grid grid-cols-1 items-center gap-10 md:grid-cols-2 md:gap-14 lg:gap-16">
-          <div className="relative mx-auto flex w-full max-w-[340px] justify-center sm:max-w-[380px] md:max-w-none">
+          <div className="relative mx-auto flex w-full max-w-[320px] justify-center sm:max-w-[380px] md:max-w-[420px]">
             <div
-              className="pointer-events-none absolute -inset-6 rounded-full bg-gradient-to-br from-[#f0cfcf]/50 via-[#f8d5da]/30 to-transparent blur-2xl"
+              className="pointer-events-none absolute inset-6 rounded-full bg-gradient-to-br from-[#f0cfcf]/70 via-[#f8d5da]/40 to-transparent blur-2xl"
               aria-hidden
             />
-            <div
-              className="relative w-full max-w-[360px] p-[3px]"
-              style={{
-                background:
-                  "linear-gradient(145deg, #f0cfcf, #e8a8b2 40%, #f8d5da 70%, #e0bfbf)",
-                borderRadius: "60% 40% 55% 45% / 45% 55% 45% 55%",
-              }}
-            >
-              <div
-                className="bg-[#faf6f4] p-2.5 sm:p-3"
-                style={{
-                  borderRadius: "60% 40% 55% 45% / 45% 55% 45% 55%",
-                }}
-              >
-                <div
-                  className="relative aspect-[3/4] overflow-hidden bg-[#f3e8e8] shadow-inner"
-                  style={{
-                    borderRadius: "60% 40% 55% 45% / 45% 55% 45% 55%",
-                  }}
-                >
-                  {!lauraPhotoFailed ? (
-                    <img
-                      src={lauraPhoto}
-                      alt="Laura - Votre praticienne Head Spa"
-                      width={1440}
-                      height={1920}
-                      decoding="async"
-                      loading="lazy"
-                      className="h-full w-full object-cover object-[center_22%]"
-                      onError={() => setLauraPhotoFailed(true)}
-                    />
-                  ) : (
-                    <div className="flex h-full min-h-[18rem] flex-col items-center justify-center gap-2 px-6 text-center text-[#8b6f6f]/70">
-                      <span className="text-4xl" aria-hidden>
-                        🌸
-                      </span>
-                      <p className="text-sm font-medium">Photo à venir</p>
-                    </div>
-                  )}
+            <div className="relative w-full">
+              {!lauraPhotoFailed ? (
+                <img
+                  src={lauraPhoto}
+                  alt="Laura - Votre praticienne Head Spa"
+                  width={1254}
+                  height={1254}
+                  decoding="async"
+                  loading="lazy"
+                  className="relative z-10 h-auto w-full object-contain drop-shadow-[0_24px_40px_rgba(110,86,86,0.18)]"
+                  onError={() => setLauraPhotoFailed(true)}
+                />
+              ) : (
+                <div className="flex aspect-square flex-col items-center justify-center gap-2 rounded-full bg-[#f3e8e8] px-6 text-center text-[#8b6f6f]/70">
+                  <span className="text-4xl" aria-hidden>
+                    🌸
+                  </span>
+                  <p className="text-sm font-medium">Photo à venir</p>
                 </div>
-              </div>
+              )}
             </div>
             <span
-              className="absolute -bottom-2 right-[12%] h-3 w-3 rotate-45 bg-[#e8a8b2]/80"
+              className="absolute -bottom-1 right-[10%] z-20 h-3 w-3 rotate-45 bg-[#e8a8b2]/80"
               aria-hidden
             />
           </div>
@@ -209,7 +188,7 @@ function About() {
             Ce qui guide chaque soin
           </h2>
         </div>
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-3 md:gap-6">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
           {values.map((item, i) => (
             <div
               key={item.title}
@@ -248,7 +227,8 @@ function About() {
               Prêt à découvrir le Head Spa ?
             </h2>
             <p className="mx-auto mt-4 max-w-lg font-body text-base text-white/70 sm:text-lg">
-              Réservez votre séance et offrez-vous un moment de bien-être unique.
+              Réservez votre séance et offrez-vous un moment de bien-être
+              unique.
             </p>
             <Link
               to="/contact"

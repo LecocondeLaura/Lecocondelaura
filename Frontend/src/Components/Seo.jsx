@@ -31,15 +31,20 @@ const PAGES = {
     description:
       "Réservez votre soin Head Spa en ligne : 70 rue Sadi Carnot, 17500 Jonzac. Réponse rapide par email ou téléphone.",
   },
+  "/carte-cadeau": {
+    title: "Carte cadeau | Le Cocon de Laura — Jonzac",
+    description:
+      "Offrez un soin Head Spa au Cocon de Laura à Jonzac. Vous recevez les informations de paiement par email, puis votre carte cadeau.",
+  },
   "/about": {
     title: "À propos | Le Cocon de Laura — Head Spa à Jonzac",
     description:
       "Laura vous accueille dans son Head Spa japonais à Jonzac pour un moment de douceur et de lâcher-prise.",
   },
-  "/instagram": {
-    title: "Instagram | Le Cocon de Laura",
+  "/origin-head-spa": {
+    title: "Le Head Spa Japonais | Le Cocon de Laura — Jonzac",
     description:
-      "Coulisses et bienfaits du Head Spa — suivez Le Cocon de Laura sur Instagram.",
+      "Comprendre le Head Spa japonais : un rituel de douceur pour le cuir chevelu, les cheveux et l’esprit. Découvrez ses bienfaits au Cocon de Laura à Jonzac.",
   },
   "/mentions-legales": {
     title: "Mentions légales | Le Cocon de Laura",
